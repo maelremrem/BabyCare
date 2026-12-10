@@ -132,7 +132,7 @@ export default function App() {
 
   return (
     <I18nProvider preference={settings.language_preference}>
-      <div className="flex min-h-dvh flex-col bg-background pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-foreground sm:pb-0">
+      <div className="app-shell flex min-h-dvh flex-col bg-background text-foreground">
         <TopBar
           settings={settings}
           onBabySelect={async (babyId) => {
@@ -181,7 +181,7 @@ export default function App() {
         />
         {!connected && <p role="status" className="px-4 py-2 text-center text-sm text-amber-600">{locale === "fr" ? "Connexion interrompue. Les données seront actualisées à la reconnexion." : "Connection lost. Data will refresh when reconnected."}</p>}
         <Tabs value={activeTab} onValueChange={navigate} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-6 sm:px-6">
-          <div className="app-navigation z-40 bg-background/95 px-3 py-2 backdrop-blur-xl sm:-mx-6 sm:px-6">
+          <div className="app-navigation z-40 bg-background/95 px-3 backdrop-blur-xl sm:-mx-6 sm:px-6">
             <TabsList className="grid h-14 w-full grid-cols-4 rounded-2xl bg-card p-1.5">
               <TabsTrigger value="tracking" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><LayoutDashboard className="size-4" /> <span>{t.ux.today}</span></TabsTrigger>
               <TabsTrigger value="care" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><ClipboardCheck className="size-4" /> <span>{t.tabs.care}</span></TabsTrigger>
