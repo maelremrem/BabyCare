@@ -132,7 +132,7 @@ export default function App() {
 
   return (
     <I18nProvider preference={settings.language_preference}>
-      <div className="flex min-h-dvh flex-col bg-background pb-[calc(5rem+env(safe-area-inset-bottom))] text-foreground sm:pb-0">
+      <div className="flex min-h-dvh flex-col bg-background pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-foreground sm:pb-0">
         <TopBar
           settings={settings}
           onBabySelect={async (babyId) => {

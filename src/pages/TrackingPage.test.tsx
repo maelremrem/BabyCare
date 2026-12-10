@@ -218,6 +218,23 @@ describe("TrackingPage", () => {
     expect(picker).toHaveAttribute("aria-valuenow", "130")
   })
 
+  test("additionne uniquement les biberons du jour et actualise le total", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 7, 29, 12))
+    const today = new Date(2026, 7, 29, 9).toISOString()
+    const yesterday = new Date(2026, 7, 28, 23).toISOString()
+    const bottle = { ...temperatureEvent, id: 11, type: "bottle" as const, started_at: today, value_real: 120 }
+    const props = { running: [], loading: false, stoolAlert: null, feedingType: "mixed" as const, onChanged: vi.fn(async () => undefined), onEdit: vi.fn(), onOpenCare: vi.fn() }
+    const events = [bottle, { ...bottle, id: 12, value_real: 150 }, { ...bottle, id: 13, started_at: yesterday, value_real: 90 }, { ...bottle, id: 14, type: "pump_left" as const, value_real: 80 }, { ...bottle, id: 15, value_real: null }]
+    const { rerender } = render(<TrackingPage {...props} events={events} />)
+    const card = within(screen.getByTestId("bottle-info-card"))
+    expect(card.getByText("Total du jour : 270 ml")).toBeInTheDocument()
+    rerender(<TrackingPage {...props} events={[...events, { ...bottle, id: 16, value_real: 60 }]} />)
+    expect(card.getByText("Total du jour : 330 ml")).toBeInTheDocument()
+    rerender(<TrackingPage {...props} events={[]} />)
+    expect(card.getByText("Total du jour : 0 ml")).toBeInTheDocument()
+  })
+
   test("propose 150 ml lorsqu’aucun biberon n’a encore été saisi", async () => {
     const user = userEvent.setup()
     render(

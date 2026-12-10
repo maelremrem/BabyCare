@@ -57,6 +57,9 @@ export function TrackingPage({ babyId, events, loading, stoolAlert, feedingType 
   const bottlesToday = events.reduce((count, event) => count + (
     event.type === "bottle" && dateKey(event.started_at) === today ? 1 : 0
   ), 0)
+  const bottleVolumeToday = events.reduce((total, event) => total + (
+    event.type === "bottle" && dateKey(event.started_at) === today && event.value_real != null && Number.isFinite(event.value_real) ? event.value_real : 0
+  ), 0)
   const elapsedSince = (event: BabyEvent | undefined) => event
     ? formatDuration(Math.max(0, Math.floor((now.getTime() - Date.parse(event.started_at)) / 1000)), locale)
     : ""
@@ -90,7 +93,8 @@ export function TrackingPage({ babyId, events, loading, stoolAlert, feedingType 
       elapsed: lastBottle
         ? interpolate(t.tracking.sinceLastBottle, { duration: elapsedSince(lastBottle) })
         : undefined,
-      caption: `${bottlesToday} ${bottlesToday === 1 ? t.tracking.bottlesTodaySingular : t.tracking.bottlesTodayPlural}`
+      caption: `${bottlesToday} ${bottlesToday === 1 ? t.tracking.bottlesTodaySingular : t.tracking.bottlesTodayPlural}`,
+      dailyTotal: loading ? undefined : interpolate(t.tracking.bottleTotalToday, { quantity: formatNumber(bottleVolumeToday, 0, locale) })
     } : null
   ].filter((item): item is NonNullable<typeof item> => item !== null)
 
@@ -194,7 +198,7 @@ function StoolAlertCard({ alert }: { alert: StoolAlert }) {
   )
 }
 
-function InfoCard({ testId, label, icon: Icon, primary, secondary, elapsed, caption }: {
+function InfoCard({ testId, label, icon: Icon, primary, secondary, elapsed, caption, dailyTotal }: {
   testId: string
   label: string
   icon: typeof Milk
@@ -202,6 +206,7 @@ function InfoCard({ testId, label, icon: Icon, primary, secondary, elapsed, capt
   secondary: string
   elapsed?: string
   caption?: string
+  dailyTotal?: string
 }) {
   return (
     <Card data-testid={testId} className="gap-0 bg-card/80 py-3">
@@ -212,6 +217,7 @@ function InfoCard({ testId, label, icon: Icon, primary, secondary, elapsed, capt
           <p className="mt-1 text-sm font-semibold">{elapsed || primary}</p>
           {elapsed ? <p className="mt-1 text-xs text-muted-foreground"><span>{primary}</span>{secondary ? ` · ${secondary}` : ""}</p> : null}
           {caption ? <p className="mt-1 text-xs font-medium text-primary">{caption}</p> : null}
+          {dailyTotal ? <p className="mt-1 text-sm font-semibold text-primary">{dailyTotal}</p> : null}
         </div>
       </CardContent>
     </Card>
