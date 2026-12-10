@@ -25,6 +25,15 @@ function event(overrides: Partial<BabyEvent>): BabyEvent {
 }
 
 describe("HistoryPage", () => {
+  test("sélectionne aujourd’hui par défaut dans les filtres", async () => {
+    const calls = vi.spyOn(api, "events").mockResolvedValue({ events: [], total: 0, limit: 100, offset: 0 })
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+    render(<HistoryPage refreshKey={0} onEdit={vi.fn()} />)
+    expect(screen.getByRole("combobox", { name: "Période" })).toHaveTextContent("Aujourd’hui")
+    await waitFor(() => expect(calls.mock.calls.some(([params]) => params?.get("limit") === "100" && params.get("from") === today && params.get("to") === today)).toBe(true))
+  })
+
   afterEach(() => vi.restoreAllMocks())
 
   test("ne présente pas zéro ml si le chargement complet échoue et permet de réessayer", async () => {
