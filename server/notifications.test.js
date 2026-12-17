@@ -87,3 +87,13 @@ test('migrates old activity and hides only the requesting device actions before 
     assert.equal(Object.hasOwn((await list(deviceB))[0], 'device_id'), false)
   } finally { await new Promise(resolve => server.close(resolve)); db.close() }
 })
+
+test("JSON webhooks include structured action data",async()=>{
+  const event={baby_id:4,type:"nap",action:"started"}
+  await sendWebhook({...ntfy,provider:"json"},"Message",async(_url,params)=>{
+    assert.equal(params.headers["Content-Type"],"application/json")
+    assert.equal(params.redirect,"error")
+    assert.deepEqual(JSON.parse(params.body),{source:"BabyCare",message:"Message",event})
+    return {ok:true}
+  },event)
+})

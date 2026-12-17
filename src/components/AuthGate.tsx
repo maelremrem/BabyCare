@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode, type FormEvent } from "react"
 import { isDemoMode } from "@/lib/api"
+import { OfflineCapture } from "./OfflineCapture"
 import { AppLoading } from "./AppLoading"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
@@ -20,15 +21,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
     let retry: ReturnType<typeof setTimeout> | undefined
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 8000)
-    setLoading(true)
     setPasswordEnabled(null)
-    setError("")
     fetch("/api/auth/session", { cache: "no-store", signal: controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error()
       const session = await response.json()
       if (typeof session.enabled !== "boolean" || typeof session.authenticated !== "boolean") throw new Error()
       if (active) {
+        setError("")
         setPasswordEnabled(session.enabled)
+        if (session.enabled && !session.authenticated) {
+          try{sessionStorage.removeItem("babycare-session")}catch{ /* No local session */ }
+        }
         setAuthenticated(!session.enabled || session.authenticated)
       }
     }).catch(() => {
@@ -77,6 +80,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     try {
       const response = await fetch("/api/auth/session", { method: "DELETE", headers: { "X-BabyCare-Request": "1" } })
       if (!response.ok) throw new Error()
+      try{sessionStorage.removeItem("babycare-session")}catch{ /* No local session */ }
       setLoading(true)
       setSessionCheck(value => value + 1)
     } catch { setError(fr ? "Déconnexion impossible. Réessayez." : "Unable to sign out. Try again.") }
@@ -88,6 +92,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <div className="w-full max-w-sm space-y-5 rounded-2xl border bg-card p-6">
       <h1 className="text-2xl font-semibold">BabyCare</h1>
       <p role="alert" className="text-sm text-muted-foreground">{error}</p>
+      <OfflineCapture fr={fr}/>
       <Button className="w-full" onClick={() => setSessionCheck(value => value + 1)}>{fr ? "Réessayer" : "Try again"}</Button>
     </div>
   </main>

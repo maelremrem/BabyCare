@@ -45,7 +45,7 @@ export function validateEvent(input, existing = null, route = "/") {
   const meta = typeof event.metadata === "string" ? JSON.parse(event.metadata) : event.metadata
   if (["medication", "food", "milestone", "handover", "reminder"].includes(event.type) && !event.value_text) return { error: "invalid_payload" }
   if (event.type === "medication" && (typeof meta?.dose !== "string" || !meta.dose.trim())) return { error: "invalid_payload" }
-  if (event.type === "tooth" && !/^[5-8][1-5]$/.test(event.value_text)) return { error: "invalid_payload" }
+  if (event.type === "tooth" && (!/^[5-8][1-5]$/.test(event.value_text) || (existing && existing.value_text !== event.value_text))) return { error: "invalid_payload" }
   if (event.type === "reminder" && !validTimestamp(meta?.due)) return { error: "invalid_date" }
   if (event.type === "stock" && (!["milk", "diapers"].includes(event.value_text) || !Number.isSafeInteger(event.value_real) || event.value_real < 0 || event.value_real > 1e7)) return { error: "invalid_payload" }
   const range = MEASUREMENTS[event.type]

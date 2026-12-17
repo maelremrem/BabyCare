@@ -92,9 +92,6 @@ export function registerEventsRoutes(app, db) {
     }
     const timestamp = nowIso()
     const babyId = activeBabyId(request)
-    if (type === "nap" && db.prepare("SELECT 1 FROM events WHERE baby_id=? AND type='nap' AND status='running'").get(babyId)) {
-      return response.status(409).json({ code: "already_sleeping", error: "Already sleeping" })
-    }
     return submitEvent(db, request, response, () => {
       db.prepare(`
         UPDATE events

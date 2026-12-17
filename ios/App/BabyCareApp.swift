@@ -115,7 +115,7 @@ struct Dashboard: View {
                         }
                         Button(data.sleeping ? "Réveil" : "Démarrer le sommeil") {
                             Task { await refresh(data.sleeping ? "sleep/stop" : "sleep/start") }
-                        }.disabled(busy || (data.timer != nil && !data.sleeping))
+                        }.disabled(busy || !data.can_control || (data.timer != nil && !data.sleeping))
                     }
                 }
                 if !error.isEmpty { Text(error).foregroundStyle(.red) }

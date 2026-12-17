@@ -897,3 +897,52 @@ test("validates journal entries and completed sleep intervals",()=>withServer(as
   assert.equal(rows.length,0)
   assert.equal((await post({type:"medication",value_text:"sample",metadata:{dose:"recorded"}})).status,201)
 }))
+
+test("PAPER//CTRL manual print and one automatic alert per low stock period",async()=>{
+  const {createServer}=await import("node:http")
+  const tickets=[]
+  const printer=createServer(async(req,res)=>{
+    let data=""
+    for await(const chunk of req)data+=chunk
+    tickets.push({url:req.url,key:req.headers["x-api-key"],...JSON.parse(data)})
+    res.writeHead(202).end()
+  })
+  await new Promise(resolve=>printer.listen(0,"127.0.0.1",resolve))
+  const previous={...process.env}
+  process.env.PAPERCTRL_URL="http://127.0.0.1:"+printer.address().port
+  process.env.PAPERCTRL_KEY="sample"
+  process.env.PAPERCTRL_LOW_STOCK="1"
+  try{
+    await withServer(async base=>{
+      const send=(path,payload)=>fetch(base+"/api/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})
+      await send("events",{type:"stock",value_text:"diapers",value_real:1})
+      await send("events",{type:"diaper"})
+      await send("events",{type:"diaper"})
+      assert.equal((await send("journal/print",{kind:"day"})).status,202)
+      assert.equal((await send("journal/print",{kind:"custom",text:"untrusted"})).status,400)
+      assert.equal(tickets.length,2)
+      assert.equal(tickets.filter(t=>t.text.includes("Stock faible")).length,1)
+      for(const ticket of tickets){
+        assert.equal(ticket.url,"/api/v1/jobs/text")
+        assert.equal(ticket.key,"sample")
+        assert.equal(ticket.feed,true)
+      }
+    })
+  }finally{
+    await new Promise(resolve=>printer.close(resolve))
+    for(const key of ["PAPERCTRL_URL","PAPERCTRL_KEY","PAPERCTRL_LOW_STOCK"]){
+      if(previous[key]===undefined)delete process.env[key]
+      else process.env[key]=previous[key]
+    }
+  }
+})
+
+test("stale profiles and repeat tooth submissions never create entries",()=>withServer(async base=>{
+  const tooth=JSON.stringify({type:"tooth",value_text:"51"})
+  const send=(headers={})=>fetch(base+"/api/events",{headers:{"Content-Type":"application/json",...headers},method:"POST",body:tooth})
+  assert.equal((await send({"X-Profile-Stamp":"old"})).status,409)
+  assert.equal((await send()).status,201)
+  assert.equal((await send()).status,409)
+  assert.equal((await fetch(base+"/api/journal/dashboard")).status,200)
+  assert.equal((await fetch(base+"/api/journal/window").then(r=>r.json())).length,1)
+}))

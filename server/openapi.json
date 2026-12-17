@@ -20,6 +20,7 @@
       "Summary": {
         "type": "object",
         "properties": {
+          "can_control": { "type": "boolean" },
           "baby_id": {
             "type": "integer"
           },

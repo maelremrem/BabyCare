@@ -16,19 +16,19 @@ export function validateWebhook(body, previous = defaults) {
   return { enabled: body.enabled, provider: body.provider, url: body.url, token }
 }
 
-export async function sendWebhook(config, message, fetcher = fetch) {
+export async function sendWebhook(config, message, fetcher = fetch, event = null) {
   const headers = config.provider === 'gotify'
     ? { 'Content-Type': 'application/json', 'X-Gotify-Key': config.token }
     : { 'Content-Type': config.provider === 'json' ? 'application/json' : 'text/plain; charset=utf-8', Title: 'BabyCare', ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}) }
   const response = await fetcher(config.url, {
     method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(5000),
-    body: config.provider === 'gotify' ? JSON.stringify({ title: 'BabyCare', message, priority: 5 }) : config.provider === 'json' ? JSON.stringify({ source: 'BabyCare', message }) : message
+    body: config.provider === 'gotify' ? JSON.stringify({ title: 'BabyCare', message, priority: 5 }) : config.provider === 'json' ? JSON.stringify({ source: 'BabyCare', message, event }) : message
   })
   await response.body?.cancel()
   if (!response.ok) throw new Error('Webhook delivery failed')
 }
 
-export function installNotifications(app, db) {
+export function installNotifications(app, db, routes = app) {
   db.exec(`CREATE TABLE IF NOT EXISTS notification_actions (
     id INTEGER PRIMARY KEY AUTOINCREMENT, baby_id INTEGER NOT NULL,
     baby_name TEXT NOT NULL, event_type TEXT NOT NULL, action TEXT NOT NULL,
@@ -60,12 +60,12 @@ export function installNotifications(app, db) {
       for (const row of rows) {
         if (pending >= 20) break
         pending++
-        sendWebhook(config, `${row.baby_name || 'Bébé'} : ${labels[row.action]} (${row.event_type})`).catch(() => console.warn('BabyCare: échec de notification externe')).finally(() => { pending-- })
+        sendWebhook(config, `${row.baby_name || 'Bébé'} : ${labels[row.action]} (${row.event_type})`, fetch, { baby_id:row.baby_id, type:row.event_type, action:row.action, created_at:row.created_at }).catch(() => console.warn('BabyCare: échec de notification externe')).finally(() => { pending-- })
       }
     })
     notificationContext.run(notificationDevice(request), next)
   })
-  app.get('/api/notifications', (request, response) => {
+  routes.get('/api/notifications', (request, response) => {
     const since = request.query.since
     if (typeof since !== 'string' || !Number.isFinite(Date.parse(since))) return response.status(400).json({ error: 'Invalid notification cursor' })
     const device = notificationDevice(request)
@@ -74,14 +74,14 @@ export function installNotifications(app, db) {
       AND (? IS NULL OR device_id IS NULL OR device_id != ?)
       ORDER BY id DESC LIMIT 100`).all(new Date(since).toISOString(), device, device))
   })
-  app.get('/api/notifications/settings', (_request, response) => response.json(publicConfig(read())))
-  app.put('/api/notifications/settings', (request, response) => {
+  routes.get('/api/notifications/settings', (_request, response) => response.json(publicConfig(read())))
+  routes.put('/api/notifications/settings', (request, response) => {
     let config
     try { config = validateWebhook(request.body, read()) } catch { return response.status(400).json({ error: 'Configuration webhook invalide / Invalid webhook configuration' }) }
     db.prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('external_notifications', ?, ?)").run(JSON.stringify(config), new Date().toISOString())
     response.json(publicConfig(config))
   })
-  app.post('/api/notifications/test', async (_request, response) => {
+  routes.post('/api/notifications/test', async (_request, response) => {
     const config = read()
     if (!config.enabled) return response.status(400).json({ error: 'Activez et enregistrez le webhook / Enable and save the webhook' })
     if (pending >= 20) return response.status(429).json({ error: 'Réessayez plus tard / Try again later' })

@@ -9,6 +9,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class SleepButton(BabyEntity, ButtonEntity):
+    @property
+    def available(self):
+        return super().available and self.coordinator.data.get("can_control", False)
+
     async def async_press(self):
         start = self.key == "start_sleep"
         timer = self.coordinator.data["timer"]

@@ -31,6 +31,9 @@ let initialization: Promise<void> | null = null
 let stamp = ""
 function rememberBaby(id: number, profileStamp = "") {
   stamp = profileStamp
+  try {
+    sessionStorage.setItem("babycare-session",JSON.stringify({id,stamp,until:Date.now()+12*3600000}))
+  } catch { /* No offline reload */ }
   if (selectedBabyId === id) return
   contextRevision += 1
   selectedBabyId = id

@@ -26,6 +26,7 @@ struct Summary: Decodable {
     let daily_diapers: Int
     let sleep_today: Int
     let sleeping: Bool
+    let can_control: Bool
     let timer: Timer?
 }
 

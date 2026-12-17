@@ -14,7 +14,7 @@ import { TopBar } from "@/components/TopBar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toaster } from "@/components/ui/sonner"
 import { useEvents } from "@/hooks/useEvents"
-import { useScreenWakeLock } from "@/hooks/useScreenWakeLock"
+import { useDisplay } from "@/hooks/useDisplay"
 import { api, isDemoMode, subscribeToServerChanges } from "@/lib/api"
 import { I18nProvider, localizedErrorMessage, messages, resolveLocale, type LanguagePreference } from "@/lib/i18n"
 import { ACCENT_OPTIONS, type AppSettings, type BabyEvent, type DailyCare, type StoolAlert } from "@/lib/types"
@@ -35,47 +35,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   language_preference: "system"
 }
 
-const SCREEN_AWAKE_PREFERENCES_STORAGE_KEY = "babycare-screen-awake-preferences"
-
-interface ScreenAwakePreferences {
-  enabled: boolean
-  videoFallback: boolean
-}
-
-function readScreenAwakePreferences(): ScreenAwakePreferences {
-  try {
-    const stored = window.localStorage.getItem(SCREEN_AWAKE_PREFERENCES_STORAGE_KEY)
-    if (!stored) return { enabled: true, videoFallback: false }
-    const parsed = JSON.parse(stored) as Partial<ScreenAwakePreferences>
-    return {
-      enabled: parsed.enabled !== false,
-      videoFallback: parsed.videoFallback === true
-    }
-  } catch {
-    return { enabled: true, videoFallback: false }
-  }
-}
-
-function saveScreenAwakePreferences(preferences: ScreenAwakePreferences) {
-  try {
-    window.localStorage.setItem(SCREEN_AWAKE_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
-  } catch {
-    // The preference remains active for this session if storage is unavailable.
-  }
-}
-
 function activeAccentColor(settings: AppSettings) {
   return settings.babies.find((baby) => baby.id === settings.active_baby_id)?.accent_color || settings.accent_color
 }
 
 export default function App() {
   const { events, running, loading, refresh } = useEvents()
-  const [screenAwakePreferences, setScreenAwakePreferences] = useState(readScreenAwakePreferences)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [prefs] = usePreferences(settings.active_baby_id)
-  const preventSleep = prefs.wall || (screenAwakePreferences.enabled && running.length > 0)
-  const useVideoFallback = screenAwakePreferences.enabled && screenAwakePreferences.videoFallback
-  const { activateVideoFallback, deactivateVideoFallback } = useScreenWakeLock(preventSleep, useVideoFallback)
+  const { activateVideoFallback, deactivateVideoFallback, controls } = useDisplay(running.length>0,prefs.wall)
   const refreshGeneration = useRef(0)
   const [connected, setConnected] = useState(true)
   const [switching, setSwitching] = useState(false)
@@ -169,20 +137,7 @@ export default function App() {
             await api.resetDatabase()
             window.location.reload()
           }}
-          preventSleepDuringTimer={screenAwakePreferences.enabled}
-          wakeLockVideoFallback={screenAwakePreferences.videoFallback}
-          onPreventSleepDuringTimerChange={(enabled) => {
-            if (!enabled) deactivateVideoFallback()
-            const next = { ...screenAwakePreferences, enabled }
-            setScreenAwakePreferences(next)
-            saveScreenAwakePreferences(next)
-          }}
-          onWakeLockVideoFallbackChange={(enabled) => {
-            if (enabled && preventSleep) activateVideoFallback(true)
-            const next = { ...screenAwakePreferences, videoFallback: enabled }
-            setScreenAwakePreferences(next)
-            saveScreenAwakePreferences(next)
-          }}
+          {...controls}
           hasRunningTimer={running.length > 0}
         />
         {!isDemoMode && <QueueStatus key={settings.active_baby_id} id={settings.active_baby_id} stamp={settings.profile_stamp || ""} connected={connected} />}

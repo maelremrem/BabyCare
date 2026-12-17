@@ -193,6 +193,7 @@ export function createDatabase(databasePath = process.env.DATABASE_PATH || path.
 }
 
 export function cleanupTemporaryData(db) {
+  db.prepare("DELETE FROM submissions WHERE submitted_at < ?").run(Date.now() - 90 * 86400000)
   db.prepare("DELETE FROM journal_log WHERE logged_at < datetime('now', '-30 days')").run()
   db.prepare("DELETE FROM daily_care WHERE date < date('now', '-7 days')").run()
   db.prepare(`
