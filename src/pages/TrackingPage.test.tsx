@@ -13,8 +13,8 @@ vi.mock("@/lib/api", () => ({
   api: {
     updateDailyCare: apiMock.updateDailyCare,
     validateDailyCare: apiMock.validateDailyCare,
-    createEvent: vi.fn(async () => undefined),
-    startEvent: vi.fn(async () => undefined)
+    createEvent: vi.fn(async () => ({ id: 1, updated_at: "2026-08-29T18:00:00Z" })),
+    startEvent: vi.fn(async () => ({ id: 2, updated_at: "2026-08-29T18:00:00Z" }))
   }
 }))
 

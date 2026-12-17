@@ -1,7 +1,10 @@
+import { attachCaregiver, registerJournal } from "./journal.js"
+import { registerIntegrations, registerKeyManagement } from "./integrations.js"
+import { registerReports } from "./reports.js"
 import { installNotifications } from "./notifications.js"
 import { registerRoutinesRoutes } from "./routines-routes.js"
 import { registerEventsRoutes } from "./events-routes.js"
-import { backupDatabase, backupExistingDatabase } from "./backups.js"
+import { scheduledBackup, backupDatabase, backupExistingDatabase } from "./backups.js"
 import { ACCENT_COLORS, BABY_SEXES, FEEDING_TYPES, LANGUAGE_PREFERENCES, EXPORT_LOCALE_TAGS, EXPORT_MESSAGES, nowIso, localDate, sendApiError, resolveExportLocale } from "./constants.js"
 import { readSettings, saveSetting, activeBabyId, parseEvent, eventFilters, isValidDateOnly } from "./repository.js"
 import { installAuth, createAuth } from "./auth.js"
@@ -43,6 +46,7 @@ function displayType(type, locale) {
 }
 
 function displayDetail(metadata, locale) {
+  if (metadata?.dose || metadata?.allergen || metadata?.reaction || metadata?.due || metadata?.sleep_kind) return [metadata.dose, metadata.allergen, metadata.reaction, metadata.due, metadata.sleep_kind].filter(Boolean).join(" · ")
   if (metadata?.diaper_type) return EXPORT_MESSAGES[locale].diaperTypes[metadata.diaper_type] || metadata.diaper_type
   if (metadata?.amount) return EXPORT_MESSAGES[locale].regurgitationAmounts[metadata.amount] || metadata.amount
   if (Array.isArray(metadata?.locations)) {
@@ -61,10 +65,12 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   const changeStreams = new Set()
   app.disable("x-powered-by")
   app.use(express.json({ limit: "100kb" }))
+  registerIntegrations(app, db, broadcastChange)
   if (auth) installAuth(app, auth)
+  app.use("/api", attachCaregiver)
   app.use("/api", (request, response, next) => {
     response.setHeader("Cache-Control", "no-store")
-    const scoped = /^\/(events|routines|baths|alerts|export)(\/|$)/.test(request.path) || request.path === "/settings/profile"
+    const scoped = /^\/(events|routines|baths|alerts|export|journal)(\/|$)/.test(request.path) || request.path === "/settings/profile"
     const value = request.get("X-Baby-Id") ?? request.query.baby_id
     if (scoped && (!value || !/^\d+$/.test(String(value)))) return sendApiError(response, 400, "baby_context_required")
     if (value !== undefined) {
@@ -265,7 +271,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
       db.prepare("DELETE FROM notification_actions").run()
       db.prepare("DELETE FROM babies").run()
       db.prepare("DELETE FROM app_settings").run()
-      db.prepare("DELETE FROM sqlite_sequence WHERE name != 'notification_actions'").run()
+      db.prepare("DELETE FROM sqlite_sequence WHERE name NOT IN ('notification_actions','babies','events','integration_keys','journal_log')").run()
       saveSetting(db, "language_preference", "system")
       const timestamp = nowIso()
       const baby = db.prepare("INSERT INTO babies (name, birth_date, sex, accent_color, created_at, updated_at) VALUES ('', '', '', 'orange', ?, ?)").run(timestamp, timestamp)
@@ -275,6 +281,9 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
     response.status(204).end()
   })
 
+  registerJournal(app, db)
+  registerKeyManagement(app, db, updateService)
+  registerReports(app, db)
   registerEventsRoutes(app, db)
 
   registerRoutinesRoutes(app, db)
@@ -317,7 +326,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
               : ["bottle", "pump_left", "pump_right"].includes(event.type) && event.value_real != null
                 ? `${event.value_real.toFixed(0)} ml`
               : event.value_real ?? event.value_text ?? "",
-          detail: displayDetail(event.metadata, locale),
+          detail: [displayDetail(event.metadata, locale), event.caregiver, event.type === "stock" ? event.value_text : null].filter(Boolean).join(" · "),
           notes: event.notes || ""
         })
       })
@@ -383,8 +392,9 @@ if (isMainModule) {
   await backupExistingDatabase(databasePath)
   const db = createDatabase(databasePath)
   cleanupTemporaryData(db)
+  if (process.env.BABYCARE_REPLICA_DIR) scheduledBackup(db).catch(() => console.warn("Backup replication failed"))
   const backupTimer = setInterval(() => {
-    backupDatabase(db).catch((error) => console.error("Échec de la sauvegarde automatique", error))
+    scheduledBackup(db).catch((error) => console.error("Échec de la sauvegarde automatique", error))
   }, 24 * 60 * 60 * 1000)
   backupTimer.unref()
   const cleanupTimer = setInterval(() => cleanupTemporaryData(db), 24 * 60 * 60 * 1000)

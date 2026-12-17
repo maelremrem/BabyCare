@@ -1,4 +1,7 @@
-import { useRef, useState } from "react"
+import { showSaved } from "@/lib/saved"
+import { usePreferences } from "@/lib/preferences"
+import { TimeChoices } from "./TimeChoices"
+import { useEffect, useRef, useState } from "react"
 import { SortableTiles } from "./SortableTiles"
 import {
   Bath, CircleDot, Droplets, HeartPulse, MessageSquarePlus, Milk, Moon, Pill, Shirt, Thermometer, WalletCards
@@ -16,6 +19,7 @@ import { interpolate, localizedErrorMessage, useI18n } from "@/lib/i18n"
 import { BABY_VITAMINS, hasBottleFeeding, hasBreastFeeding, IRRITATION_LOCATIONS, REGURGITATION_AMOUNTS, type EventType, type FeedingType, type RegurgitationAmount } from "@/lib/types"
 
 interface ActionGridProps {
+  babyId?: number
   nextBreast: "breast_left" | "breast_right"
   feedingType: FeedingType
   bottleDefaultQuantity?: number
@@ -28,8 +32,13 @@ interface ActionGridProps {
 const actionClass = "h-20 min-w-0 whitespace-normal flex-col gap-2 rounded-2xl border-border bg-card text-sm font-semibold tracking-wide shadow-none active:scale-[.97] sm:h-24"
 const activeBreastClass = "border-primary/50 text-primary"
 
-export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
+export function ActionGrid({ babyId, nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
   const { locale, t } = useI18n()
+  const [prefs] = usePreferences(babyId)
+  const [ago,setAgo] = useState(0)
+  const repeat = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const repeated = useRef(false)
+  const cancelRepeat = () => { if (repeat.current) clearTimeout(repeat.current) }
   const busy = useRef(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<{type: EventType; message: string} | null>(null)
@@ -54,19 +63,23 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
   const [locations, setLocations] = useState<string[]>([])
   const [vitamins, setVitamins] = useState<string[]>([])
 
+  useEffect(() => {
+    if (!bottleOpen && !diaperOpen && !temperatureOpen && !pumpOpen && !irritationOpen && !vitaminOpen && !regurgitationOpen && !observationOpen) setAgo(0)
+  }, [bottleOpen,diaperOpen,temperatureOpen,pumpOpen,irritationOpen,vitaminOpen,regurgitationOpen,observationOpen])
+  useEffect(()=>cancelRepeat,[])
   const refreshAfterSave = async () => {
     try { await onChanged() }
     catch { toast.warning(t.ux.refreshError) }
   }
-  const start = async (type: EventType, label: string) => {
+  const start = async (type: EventType, label: string, night = false) => {
     if (busy.current) return
     busy.current = true
     setSaving(true)
     setFailure(null)
     onTimerStartAttempt?.()
     try {
-      await api.startEvent(type)
-      toast.success(interpolate(t.actions.started, { label }))
+      const entry = night ? await api.startEvent(type,{ sleep_kind:"night" }) : await api.startEvent(type)
+      showSaved(entry,interpolate(t.actions.started, { label }),locale==="fr",onChanged)
       await refreshAfterSave()
     } catch (error) {
       onTimerStartFailed?.()
@@ -82,9 +95,10 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
     setSaving(true)
     setFailure(null)
     try {
-      await api.createEvent({ ...payload, type })
-      toast.success(interpolate(t.actions.recorded, { label }))
-      await refreshAfterSave()
+      const entry = await api.createEvent({ ...payload, type, ...(ago && (type==="diaper" || type==="bottle" || type==="temperature" || type==="observation" || type.startsWith("pump_") || type==="irritation" || type==="vitamin" || type==="regurgitation") ? {started_at:new Date(Date.now()-ago*60000).toISOString()} : {}) })
+      setAgo(0)
+      showSaved(entry,interpolate(t.actions.recorded, { label }),locale==="fr",onChanged)
+      if (!entry.queued) await refreshAfterSave()
       return true
     } catch (error) {
       const message = localizedErrorMessage(error, t, t.common.actionImpossible)
@@ -105,7 +119,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
       <SortableTiles
         labels={{
           breast_left: t.actions.leftBreast, breast_right: t.actions.rightBreast,
-          bottle: t.eventLabels.bottle, diaper: t.eventLabels.diaper, nap: t.eventLabels.nap,
+          night: locale==="fr"?"Nuit":"Night", bottle: t.eventLabels.bottle, diaper: t.eventLabels.diaper, nap: t.eventLabels.nap,
           temperature: t.eventLabels.temperature, care: t.actions.careBath, pump: t.actions.pump,
           clothes_change: t.eventLabels.clothes_change, irritation: t.eventLabels.irritation,
           regurgitation: t.eventLabels.regurgitation, vitamin: t.eventLabels.vitamin, observation: t.actions.addObservation
@@ -122,18 +136,30 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           </>
         ) : null}
         {hasBottleFeeding(feedingType) ? (
-          <Button key="bottle" variant="outline" className={actionClass} onClick={() => {
+          <Button key="bottle" variant="outline" className={actionClass}
+            onPointerDown={e=>{
+              if(e.button!==0 || e.currentTarget.closest(".tile-editing")) return
+              repeated.current=false
+              cancelRepeat()
+              repeat.current=setTimeout(()=>{ repeated.current=true; void create("bottle",{type:"bottle",value_real:bottleDefaultQuantity},t.eventLabels.bottle+" · "+bottleDefaultQuantity+" ml") },700)
+            }}
+            onPointerUp={cancelRepeat} onPointerCancel={cancelRepeat} onPointerLeave={cancelRepeat}
+            onClick={() => {
+            if (repeated.current) { repeated.current=false; return }
+            setAgo(0)
             setBottleQuantity(bottleDefaultQuantity)
             setBottleOpen(true)
           }}>
             <Milk className="size-6" /> {t.eventLabels.bottle}
+            <span aria-hidden className="text-[11px] text-muted-foreground">{locale==="fr"?"Maintenir":"Hold"} · {bottleDefaultQuantity} ml</span>
           </Button>
         ) : null}
-        <Popover key="diaper" open={diaperOpen} onOpenChange={open => { if (!busy.current) setDiaperOpen(open) }}>
+        <Popover key="diaper" open={diaperOpen} onOpenChange={open => { if (!busy.current) {setAgo(0);setDiaperOpen(open)} }}>
           <PopoverTrigger asChild>
             <Button variant="outline" className={actionClass}><WalletCards className="size-6" /> {t.eventLabels.diaper}</Button>
           </PopoverTrigger>
-          <PopoverContent className="w-56 p-2" align="center">
+          <PopoverContent className="w-72 p-2" align="center">
+            <TimeChoices value={ago} set={setAgo} />
             {Object.entries(t.diaperTypes).map(([value, label]) => (
               <Button key={value} variant="ghost" className="h-12 w-full justify-start" onClick={async () => {
                 if (!await create("diaper", { type: "diaper", metadata: { diaper_type: value } }, `${t.eventLabels.diaper} · ${label.toLowerCase()}`)) return
@@ -149,6 +175,9 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           <Moon className="size-6" /> {t.eventLabels.nap}
         </Button>
 
+        <Button key="night" variant="outline" className={actionClass} onClick={() => start("nap",locale==="fr"?"Nuit":"Night",true)}>
+          <Moon className="size-6 fill-current" /> {locale==="fr"?"Nuit":"Night"}
+        </Button>
       </>} secondary={<>
         <Button key="temperature" variant="outline" className={actionClass} onClick={() => setTemperatureOpen(true)}>
           <Thermometer className="size-6" /> {t.eventLabels.temperature}
@@ -197,6 +226,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           </div>
           <MeasurementPicker value={pumpQuantity} onChange={setPumpQuantity} min={10} max={1000} step={10} decimals={0} unit="ml" label={t.actions.pump} stepLabel="10 ml" />
           {errorMessage(pumpSide)}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving} onClick={async () => {
               if (await create(pumpSide, { type: pumpSide, value_real: pumpQuantity }, `${t.eventLabels[pumpSide]} · ${pumpQuantity} ml`)) setPumpOpen(false)
@@ -205,7 +235,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
         </DialogContent>
       </Dialog>
 
-      <Dialog open={bottleOpen} onOpenChange={open => { if (!busy.current) setBottleOpen(open) }}>
+      <Dialog open={bottleOpen} onOpenChange={open => { if (!busy.current) {setAgo(0);setBottleOpen(open)} }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Milk /> {t.eventLabels.bottle}</DialogTitle>
@@ -222,7 +252,10 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
             label={t.eventLabels.bottle}
             stepLabel="10 ml"
           />
+          <div className="flex flex-wrap gap-2">{[...new Set(prefs.favorites.split(/[,; ]+/).map(Number))].filter(n=>Number.isInteger(n) && n>0 && n<=1000).slice(0,6).map(n=>
+            <Button type="button" className="min-h-11 flex-1 px-2 text-xs" key={n} variant={n===bottleQuantity?"default":"outline"} onClick={()=>setBottleQuantity(n)}>{n} ml</Button>)}</div>
           {errorMessage("bottle")}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving} onClick={async () => {
               if (!await create("bottle", { type: "bottle", value_real: bottleQuantity }, `${t.eventLabels.bottle} · ${bottleQuantity} ml`)) return
@@ -241,6 +274,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           <TemperaturePicker value={temperature} onChange={setTemperature} />
           <Textarea value={temperatureNotes} onChange={(event) => setTemperatureNotes(event.target.value)} placeholder={t.common.optionalObservation} />
           {errorMessage("temperature")}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving} onClick={async () => {
               if (!await create("temperature", { type: "temperature", value_real: temperature, notes: temperatureNotes }, `${t.eventLabels.temperature} · ${formatNumber(temperature, 1, locale)} °C`)) return
@@ -280,6 +314,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           </div>
           <Textarea value={irritationNotes} onChange={(event) => setIrritationNotes(event.target.value)} placeholder={t.common.observation} />
           {errorMessage("irritation")}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving || locations.length === 0} onClick={async () => {
               if (!await create("irritation", {
@@ -322,6 +357,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           </div>
           <Textarea value={regurgitationNotes} onChange={(event) => setRegurgitationNotes(event.target.value)} placeholder={t.common.optionalObservation} />
           {errorMessage("regurgitation")}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving} onClick={async () => {
               if (!await create("regurgitation", {
@@ -364,6 +400,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
           </div>
           <Textarea value={vitaminNotes} onChange={(event) => setVitaminNotes(event.target.value)} placeholder={t.common.observation} />
           {errorMessage("vitamin")}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving || vitamins.length === 0} onClick={async () => {
               if (!await create("vitamin", {
@@ -395,6 +432,7 @@ export function ActionGrid({ nextBreast, feedingType, bottleDefaultQuantity = 15
             placeholder={t.actions.observationPlaceholder}
           />
           {errorMessage("observation")}
+          <TimeChoices value={ago} set={setAgo} />
           <DialogFooter>
             <Button className="h-12" disabled={saving || !observationNotes.trim()} onClick={async () => {
               if (!await create("observation", { type: "observation", notes: observationNotes }, t.eventLabels.observation)) return

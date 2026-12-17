@@ -1,5 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { ClipboardCheck, History, LayoutDashboard, Stethoscope } from "lucide-react"
+import { QueueStatus } from "@/components/QueueStatus"
+import { usePreferences } from "@/lib/preferences"
+import { useDashboard } from "@/hooks/useDashboard"
+import { BookOpen, ClipboardCheck, History, LayoutDashboard, Stethoscope } from "lucide-react"
 import { toast } from "sonner"
 import { ContentLoading } from "@/components/ContentLoading"
 import { ActiveTimer } from "@/components/ActiveTimer"
@@ -15,6 +18,7 @@ import { useScreenWakeLock } from "@/hooks/useScreenWakeLock"
 import { api, isDemoMode, subscribeToServerChanges } from "@/lib/api"
 import { I18nProvider, localizedErrorMessage, messages, resolveLocale, type LanguagePreference } from "@/lib/i18n"
 import { ACCENT_OPTIONS, type AppSettings, type BabyEvent, type DailyCare, type StoolAlert } from "@/lib/types"
+const FamilyPage = lazy(() => import("@/pages/FamilyPage"))
 const CarePage = lazy(() => import("@/pages/CarePage").then((module) => ({ default: module.CarePage })))
 const HistoryPage = lazy(() => import("@/pages/HistoryPage").then((module) => ({ default: module.HistoryPage })))
 const MedicalPage = lazy(() => import("@/pages/MedicalPage").then((module) => ({ default: module.MedicalPage })))
@@ -67,7 +71,9 @@ function activeAccentColor(settings: AppSettings) {
 export default function App() {
   const { events, running, loading, refresh } = useEvents()
   const [screenAwakePreferences, setScreenAwakePreferences] = useState(readScreenAwakePreferences)
-  const preventSleep = screenAwakePreferences.enabled && running.length > 0
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [prefs] = usePreferences(settings.active_baby_id)
+  const preventSleep = prefs.wall || (screenAwakePreferences.enabled && running.length > 0)
   const useVideoFallback = screenAwakePreferences.enabled && screenAwakePreferences.videoFallback
   const { activateVideoFallback, deactivateVideoFallback } = useScreenWakeLock(preventSleep, useVideoFallback)
   const refreshGeneration = useRef(0)
@@ -81,7 +87,6 @@ export default function App() {
     setActiveTab(tab)
     window.scrollTo({ top: 0, behavior: "instant" })
   }
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [stoolAlert, setStoolAlert] = useState<StoolAlert | null>(null)
   const [bootstrapLoading, setBootstrapLoading] = useState(true)
   const activeColor = activeAccentColor(settings)
@@ -125,6 +130,7 @@ export default function App() {
     root.style.setProperty("--sidebar-primary", accent.value)
   }, [activeColor])
 
+  const dashboard = useDashboard(settings.active_baby_id,refreshKey,prefs,refreshAll)
   const locale = resolveLocale(settings.language_preference)
   const t = messages[locale]
 
@@ -179,13 +185,15 @@ export default function App() {
           }}
           hasRunningTimer={running.length > 0}
         />
+        {!isDemoMode && <QueueStatus key={settings.active_baby_id} id={settings.active_baby_id} stamp={settings.profile_stamp || ""} connected={connected} />}
         {!connected && <p role="status" className="px-4 py-2 text-center text-sm text-amber-600">{locale === "fr" ? "Connexion interrompue. Les données seront actualisées à la reconnexion." : "Connection lost. Data will refresh when reconnected."}</p>}
         <Tabs value={activeTab} onValueChange={navigate} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-6 sm:px-6">
           <div className="app-navigation z-40 bg-background/95 px-3 backdrop-blur-xl sm:-mx-6 sm:px-6">
-            <TabsList className="grid h-14 w-full grid-cols-4 rounded-2xl bg-card p-1.5">
+            <TabsList className="grid h-14 w-full grid-cols-5 rounded-2xl bg-card p-1.5">
               <TabsTrigger value="tracking" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><LayoutDashboard className="size-4" /> <span>{t.ux.today}</span></TabsTrigger>
               <TabsTrigger value="care" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><ClipboardCheck className="size-4" /> <span>{t.tabs.care}</span></TabsTrigger>
               <TabsTrigger value="medical" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><Stethoscope className="size-4" /> <span>{t.ux.growth}</span></TabsTrigger>
+              <TabsTrigger value="family" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><BookOpen className="size-4" /> <span>{locale==="fr"?"Famille":"Family"}</span></TabsTrigger>
               <TabsTrigger value="history" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><History className="size-4" /> <span>{t.tabs.history}</span></TabsTrigger>
             </TabsList>
           </div>
@@ -196,6 +204,7 @@ export default function App() {
             <TrackingPage
               key={settings.active_baby_id}
               babyId={settings.active_baby_id}
+              dashboard={dashboard}
               events={events}
               running={running}
               loading={loading}
@@ -216,6 +225,11 @@ export default function App() {
           <TabsContent value="medical" className="mt-5">
             <Suspense fallback={<ContentLoading label={t.loading.appText} />}>
             <MedicalPage key={settings.active_baby_id} settings={settings} refreshKey={refreshKey} onChanged={refreshAll} onEdit={setEditing} />
+            </Suspense>
+          </TabsContent>
+          <TabsContent value="family" className="mt-5 min-w-0">
+            <Suspense fallback={<ContentLoading label={t.loading.appText} />}>
+              <FamilyPage key={settings.active_baby_id} settings={settings} connected={connected} refreshKey={refreshKey} onChanged={refreshAll} onEdit={setEditing} />
             </Suspense>
           </TabsContent>
           <TabsContent value="history" className="mt-5">

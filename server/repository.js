@@ -31,6 +31,7 @@ export function readSettings(db, babyId) {
     }))
   return {
     active_baby_id: activeBaby?.id || 0,
+    profile_stamp: activeBaby?.created_at,
     babies,
     accent_color: ACCENT_COLORS.has(activeBaby?.accent_color) ? activeBaby.accent_color : "orange",
     baby_name: activeBaby?.name || "",

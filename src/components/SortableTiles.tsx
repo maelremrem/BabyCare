@@ -24,12 +24,12 @@ function readOrder(): string[] {
 export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} }: { primary: ReactNode; secondary: ReactNode; secondaryLabel: string; labels?: Record<string, string> }) {
   const { locale } = useI18n()
   const copy = locale === "fr" ? {
-    edit: "Réorganiser", done: "Terminé", hint: "Maintenez une tuile pour la déplacer.",
+    edit: "Réorganiser", done: "Terminé", hint: "Réorganisez vos actions favorites.",
     help: "Glissez les tuiles. Les premières restent visibles sur l’accueil. Au clavier, utilisez les flèches sur une tuile. Échap pour terminer.",
     error: "L’ordre est conservé pour cette session, mais le stockage de cet appareil est indisponible.",
     move: "Déplacer", position: "Position"
   } : {
-    edit: "Reorder", done: "Done", hint: "Touch and hold a tile to move it.",
+    edit: "Reorder", done: "Done", hint: "Arrange your favorite actions.",
     help: "Drag the tiles. The first tiles stay visible on the home screen. Use arrow keys on a tile to move it. Escape to finish.",
     error: "The order is kept for this session, but this device’s storage is unavailable.",
     move: "Move", position: "Position"
@@ -72,6 +72,8 @@ export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} 
     return <div key={tile.id} data-tile-id={tile.id}
       className={`min-w-0 [&>button]:w-full ${editing ? "tile-editing relative touch-none select-none rounded-2xl ring-1 ring-primary/40" : "touch-pan-y select-none"} ${dragging === tile.id ? "z-10 opacity-60 ring-2 ring-primary" : ""}`}
       onPointerDown={event => {
+        if (!editing && tile.id === "bottle") return
+        if (editing) event.preventDefault()
         if (event.button !== 0 || event.isPrimary === false) return
         if ((event.target as HTMLElement).closest("button:disabled")) return
         cancelTimer()

@@ -1,0 +1,212 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "BabyCare integrations",
+    "version": "0.8.0"
+  },
+  "security": [
+    {
+      "device": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "device": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Summary": {
+        "type": "object",
+        "properties": {
+          "baby_id": {
+            "type": "integer"
+          },
+          "last_bottle": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "last_diaper": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "daily_milk": {
+            "type": "number"
+          },
+          "daily_diapers": {
+            "type": "integer"
+          },
+          "sleep_today": {
+            "type": "integer"
+          },
+          "sleeping": {
+            "type": "boolean"
+          },
+          "next_bottle": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "milk_stock": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "left": {
+                "type": "number"
+              },
+              "low": {
+                "type": "boolean"
+              },
+              "days": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          },
+          "diaper_stock": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "left": {
+                "type": "number"
+              },
+              "low": {
+                "type": "boolean"
+              },
+              "days": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          },
+          "timer": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "string"
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/summary": {
+      "get": {
+        "summary": "Read daily totals (ml and seconds) and current timer",
+        "responses": {
+          "200": {
+            "description": "Current summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid device token"
+          }
+        }
+      }
+    },
+    "/api/v1/sleep/start": {
+      "post": {
+        "summary": "Start sleep when idle",
+        "responses": {
+          "200": {
+            "description": "Current summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid device token"
+          },
+          "403": {
+            "description": "Read-only key"
+          },
+          "409": {
+            "description": "Timer state changed"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "night": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sleep/stop": {
+      "post": {
+        "summary": "Stop a specific sleep timer",
+        "responses": {
+          "200": {
+            "description": "Current summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid device token"
+          },
+          "403": {
+            "description": "Read-only key"
+          },
+          "409": {
+            "description": "Timer state changed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

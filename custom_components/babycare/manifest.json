@@ -1,0 +1,11 @@
+{
+  "domain": "babycare",
+  "name": "BabyCare",
+  "codeowners": ["@maelremrem"],
+  "config_flow": true,
+  "documentation": "https://github.com/maelremrem/BabyCare/blob/main/docs/0.8.md",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/maelremrem/BabyCare/issues",
+  "version": "0.8.0"
+}

@@ -1,3 +1,4 @@
+import { showSaved } from "@/lib/saved"
 import { formatNumber } from "@/lib/numbers"
 import { fetchAllEvents } from "@/lib/eventPages"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -167,8 +168,8 @@ export function MedicalPage({ settings, refreshKey, onChanged, onEdit }: Medical
     setSaveError("")
     setSaving(true)
     try {
-      await api.createEvent({ type: measurementType, value_real: measurementValue, notes })
-      toast.success(`${measurementLabels[measurementType]} · ${formatNumber(measurementValue, config.decimals, locale)} ${config.unit}`)
+      const added = await api.createEvent({ type: measurementType, value_real: measurementValue, notes })
+      showSaved(added,`${measurementLabels[measurementType]} · ${formatNumber(measurementValue, config.decimals, locale)} ${config.unit}`,locale==="fr",onChanged)
       setMeasurementType(null)
       try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
     } catch (error) {

@@ -234,3 +234,25 @@
 @media (prefers-reduced-motion: reduce) {
   .tile-editing { animation: none; }
 }
+
+:root.night-mode {
+  --primary: #daa278 !important;
+  --background: #000;
+  --card: #080705;
+  --foreground: #d7cac1;
+  --card-foreground: #d7cac1;
+  --muted-foreground: #ac9f95;
+}
+
+.night-mode *, .night-mode *::before, .night-mode *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+.night-mode [data-tile-id] > button { min-height: 6rem; }
+.night-mode #tile-reorder-help { display: none; }
+.night-mode [data-tile-id] svg { width: 1.65rem; height: 1.65rem; }
+
+@media (max-width: 430px) {
+  .app-navigation [data-slot="tabs-trigger"] { min-width: 0; font-size: clamp(0.55rem,2.65vw,0.7rem); padding-inline: 0; }
+}

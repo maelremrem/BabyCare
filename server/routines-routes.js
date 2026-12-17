@@ -32,10 +32,10 @@ export function registerRoutinesRoutes(app, db) {
 
       const timestamp = nowIso()
       const event = db.prepare(`
-        INSERT INTO events (baby_id, type, status, started_at, value_text, notes, metadata, created_at, updated_at)
-        VALUES (?, 'daily_care', 'completed', ?, ?, ?, ?, ?, ?)
+        INSERT INTO events (caregiver, baby_id, type, status, started_at, value_text, notes, metadata, created_at, updated_at)
+        VALUES (?, ?, 'daily_care', 'completed', ?, ?, ?, ?, ?, ?)
       `).run(
-        babyId,
+        request.caregiver ?? null, babyId,
         timestamp,
         `${careTypes.length} / ${DAILY_CARE_TYPES.length}`,
         null,
@@ -86,9 +86,9 @@ export function registerRoutinesRoutes(app, db) {
     const babyId = activeBabyId(request)
     const transaction = db.transaction(() => {
       const event = db.prepare(`
-        INSERT INTO events (baby_id, type, status, started_at, created_at, updated_at)
-        VALUES (?, 'bath', 'completed', ?, ?, ?)
-      `).run(babyId, timestamp, timestamp, timestamp)
+        INSERT INTO events (caregiver, baby_id, type, status, started_at, created_at, updated_at)
+        VALUES (?, ?, 'bath', 'completed', ?, ?, ?)
+      `).run(request.caregiver ?? null, babyId, timestamp, timestamp, timestamp)
       const session = db.prepare("INSERT INTO bath_sessions (baby_id, event_id, started_at, completed_at) VALUES (?, ?, ?, ?)").run(babyId, event.lastInsertRowid, timestamp, timestamp)
       const insert = db.prepare("INSERT INTO bath_checks (bath_session_id, item) VALUES (?, ?)")
       BATH_ITEMS.forEach((item) => insert.run(session.lastInsertRowid, item))

@@ -573,9 +573,10 @@ test("réinitialise toute la base de données et restaure les paramètres par d�
   const reset = await fetch(`${baseUrl}/api/database`, { method: "DELETE" })
   assert.equal(reset.status, 204)
 
+  assert.equal((await fetch(`${baseUrl}/api/events`)).status, 404)
+  const settings = await fetch(`${baseUrl}/api/settings`).then((response) => response.json())
   const history = await fetch(`${baseUrl}/api/events`).then((response) => response.json())
   assert.equal(history.total, 0)
-  const settings = await fetch(`${baseUrl}/api/settings`).then((response) => response.json())
   assert.equal(settings.accent_color, "orange")
   assert.equal(settings.baby_name, "")
   assert.equal(settings.birth_date, "")
@@ -840,4 +841,59 @@ test("valide atomiquement une sélection de soins sans déclarer les autres effe
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM events").get().count, initial + 1)
   const stored = db.prepare("SELECT metadata FROM events WHERE id = ?").get(event.id)
   assert.deepEqual(JSON.parse(stored.metadata).care_types, ["eyes", "face"])
+}))
+
+test("journal: scoped replay, cross-device detection, restore and PDF",()=>withServer(async base=>{
+  const headers={"Content-Type":"application/json","Idempotency-Key":"a".repeat(32),"X-BabyCare-Device":"a".repeat(32),"X-Caregiver":encodeURIComponent("Élodie")}
+  const body=JSON.stringify({type:"bottle",value_real:120})
+  const url=base+"/api/events"
+  const first=await fetch(url,{method:"POST",headers,body}).then(r=>r.json())
+  assert.equal(first.caregiver,"Élodie")
+  const replay=await fetch(url,{method:"POST",headers,body}).then(r=>r.json())
+  assert.equal(replay.id,first.id)
+  const other={"Content-Type":"application/json","Idempotency-Key":"b".repeat(32),"X-BabyCare-Device":"b".repeat(32)}
+  assert.equal((await fetch(url,{method:"POST",headers:other,body})).status,409)
+  assert.equal((await fetch(url+"/"+first.id,{method:"DELETE",headers:{"If-Unmodified-Since-Event":"stale"}})).status,404)
+  assert.equal((await fetch(url+"/"+first.id,{method:"DELETE"})).status,204)
+  const [trash]=await fetch(base+"/api/journal/log?trash=1").then(r=>r.json())
+  assert.equal(trash.event.id,first.id)
+  const path=base+"/api/journal/log/"+trash.id+"/restore"
+  assert.equal((await fetch(path,{method:"POST"})).status,204)
+  assert.equal((await fetch(path,{method:"POST"})).status,409)
+  assert.equal((await fetch(url).then(r=>r.json())).total,1)
+  const pdf=await fetch(base+"/api/journal/report.pdf?days=30")
+  assert.equal(pdf.status,200)
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString(),"%PDF-")
+}))
+
+test("device tokens are scoped, revocable and cannot stop a different timer",()=>withServer(async base=>{
+  async function mint(control) {
+    const result=await fetch(base+"/api/journal/keys",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Test",control})})
+    return (await result.json()).key
+  }
+  const read=await mint(false), write=await mint(true)
+  const call=(key,path,body)=>globalThis.fetch(base+"/api/"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","X-Baby-Id":"2"},body:JSON.stringify(body)})
+  assert.equal((await call(read,"events")).status,401)
+  assert.equal((await call("no","v1/summary")).status,401)
+  assert.equal((await call(read,"v1/summary").then(r=>r.json())).baby_id,1)
+  assert.equal((await call(read,"v1/sleep/start",{})).status,403)
+  const result=await call(write,"v1/sleep/start",{night:true}).then(r=>r.json())
+  assert.equal(result.sleeping,true)
+  assert.equal((await call(write,"v1/sleep/start",{})).status,409)
+  assert.equal((await call(write,"v1/sleep/stop",{id:result.timer.id+1})).status,409)
+  assert.equal((await call(write,"v1/sleep/stop",{id:result.timer.id}).then(r=>r.json())).sleeping,false)
+  const list=await fetch(base+"/api/journal/keys").then(r=>r.json())
+  assert.equal(list[0].digest,undefined)
+  await fetch(base+"/api/journal/keys/"+list[0].id,{method:"DELETE"})
+  assert.equal((await call(write,"v1/summary")).status,401)
+}))
+
+test("validates journal entries and completed sleep intervals",()=>withServer(async base=>{
+  const post=payload=>fetch(base+"/api/events",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})
+  for(const payload of [{type:"medication",value_text:"sample"},{type:"food"},{type:"tooth",value_text:"10"},{type:"stock",value_text:"milk",value_real:-1},{type:"reminder",value_text:"note"}])assert.equal((await post(payload)).status,400)
+  const nap=await post({type:"nap",started_at:"2020-03-01T22:00:00Z",ended_at:"2020-03-02T03:00:00Z",metadata:{sleep_kind:"night"}}).then(r=>r.json())
+  assert.equal(nap.duration_seconds,18000)
+  const rows=await fetch(base+"/api/journal/window").then(r=>r.json())
+  assert.equal(rows.length,0)
+  assert.equal((await post({type:"medication",value_text:"sample",metadata:{dose:"recorded"}})).status,201)
 }))

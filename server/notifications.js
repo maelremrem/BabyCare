@@ -3,7 +3,7 @@ import { notificationContext, notificationDevice } from './notification-context.
 const defaults = { enabled: false, provider: 'ntfy', url: '', token: '' }
 
 export function validateWebhook(body, previous = defaults) {
-  if (!body || typeof body.enabled !== 'boolean' || !['ntfy', 'gotify'].includes(body.provider) || typeof body.url !== 'string') throw new Error('invalid')
+  if (!body || typeof body.enabled !== 'boolean' || !['ntfy', 'gotify', 'json'].includes(body.provider) || typeof body.url !== 'string') throw new Error('invalid')
   const token = body.token === undefined ? (body.provider === previous.provider && body.url === previous.url ? previous.token : '') : body.token
   if (typeof token !== 'string' || token.length > 4096 || /[\r\n]/.test(token)) throw new Error('invalid')
   if (body.url.length > 2048) throw new Error('invalid')
@@ -19,10 +19,10 @@ export function validateWebhook(body, previous = defaults) {
 export async function sendWebhook(config, message, fetcher = fetch) {
   const headers = config.provider === 'gotify'
     ? { 'Content-Type': 'application/json', 'X-Gotify-Key': config.token }
-    : { 'Content-Type': 'text/plain; charset=utf-8', Title: 'BabyCare', ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}) }
+    : { 'Content-Type': config.provider === 'json' ? 'application/json' : 'text/plain; charset=utf-8', Title: 'BabyCare', ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}) }
   const response = await fetcher(config.url, {
     method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(5000),
-    body: config.provider === 'gotify' ? JSON.stringify({ title: 'BabyCare', message, priority: 5 }) : message
+    body: config.provider === 'gotify' ? JSON.stringify({ title: 'BabyCare', message, priority: 5 }) : config.provider === 'json' ? JSON.stringify({ source: 'BabyCare', message }) : message
   })
   await response.body?.cancel()
   if (!response.ok) throw new Error('Webhook delivery failed')

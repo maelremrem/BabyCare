@@ -68,6 +68,7 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadError, setLoadError] = useState("")
   const [total, setTotal] = useState(0)
+  const swipe = useRef<[number,number] | null>(null)
   const [period, setPeriod] = useState("today")
   const [customFrom, setCustomFrom] = useState(() => isoDate(new Date()))
   const [customTo, setCustomTo] = useState(() => isoDate(new Date()))
@@ -211,7 +212,18 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" onTouchStart={e=>{
+      swipe.current=(e.target as HTMLElement).closest("input,select,[role=slider]")?null:[e.touches[0].clientX,e.touches[0].clientY]
+    }} onTouchEnd={e=>{
+      if(!swipe.current || !(period==="today" || period==="yesterday" || (period==="custom" && customFrom===customTo && customFrom))) return
+      const dx=e.changedTouches[0].clientX-swipe.current[0],dy=e.changedTouches[0].clientY-swipe.current[1]
+      swipe.current=null
+      if(Math.abs(dx)<70 || Math.abs(dy)*1.5>Math.abs(dx))return
+      const day=period==="custom"?new Date(customFrom+"T12:00:00"):new Date()
+      day.setDate(day.getDate()+(dx>0?-1:1)-(period==="yesterday"?1:0))
+      if(isoDate(day)>isoDate(new Date()))return
+      setPeriod("custom");setCustomFrom(isoDate(day));setCustomTo(isoDate(day))
+    }}>
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">{t.history.title}</h2>

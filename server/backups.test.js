@@ -28,3 +28,19 @@ test("sauvegarde WAL, rétention et restauration vérifiée sans écrasement", a
     assert.equal(fs.existsSync(path.join(directory, "bad-restore.db")), false)
   } finally { db.close(); fs.rmSync(directory, { recursive: true, force: true }) }
 })
+
+test("restores the verified NAS replica into a fresh database",async()=>{
+  const {scheduledBackup}=await import("./backups.js")
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"babycare-nas-"))
+  const db=createDatabase(path.join(root,"test.db"))
+  try {
+    const destination=path.join(root,"replica")
+    fs.mkdirSync(destination)
+    db.prepare("UPDATE babies SET name='Test'").run()
+    await scheduledBackup(db,destination)
+    const restored=path.join(root,"restored.db")
+    await restoreBackup(path.join(destination,fs.readdirSync(destination)[0]),restored)
+    const copy=createDatabase(restored)
+    try {assert.equal(copy.prepare("SELECT name FROM babies").get().name,"Test")}finally{copy.close()}
+  } finally {db.close();fs.rmSync(root,{recursive:true,force:true})}
+})

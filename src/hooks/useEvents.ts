@@ -13,7 +13,7 @@ export function useEvents() {
     const current = ++generation.current
     const [history, active] = await Promise.all([api.events(), api.running()])
     if (current !== generation.current) return
-    const today = dateKey(new Date().toISOString())
+    const today = dateKey(new Date(Date.now()-86400000).toISOString())
     const rows = [...history.events]
     let page = history
     while (page.events.length && rows.length < page.total && dateKey(page.events[page.events.length - 1].started_at) >= today) {
@@ -21,7 +21,7 @@ export function useEvents() {
       if (current !== generation.current) return
       rows.push(...page.events)
     }
-    setEvents(rows)
+    setEvents([...rows,...active.filter(timer=>!rows.some(row=>row.id===timer.id))])
     setRunning(active)
     setLoading(false)
   }, [])

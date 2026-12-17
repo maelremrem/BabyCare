@@ -1,3 +1,5 @@
+import { discard, enqueue, pending, requestId, type Submission } from "./outbox"
+import { preferences } from "./preferences"
 import { getDeviceId } from "./device"
 import type { AccentColor, AppSettings, BabyEvent, BabySex, DailyCare, EventList, EventPayload, EventType, FeedingType, StoolAlert, UpdateStatus, VersionInfo } from "./types"
 import type { LanguagePreference } from "@/lib/i18n"
@@ -26,7 +28,9 @@ try {
 let contextRevision = 0
 let initialization: Promise<void> | null = null
 
-function rememberBaby(id: number) {
+let stamp = ""
+function rememberBaby(id: number, profileStamp = "") {
+  stamp = profileStamp
   if (selectedBabyId === id) return
   contextRevision += 1
   selectedBabyId = id
@@ -49,7 +53,7 @@ async function rawRequest<T>(path: string, init?: RequestInit): Promise<T> {
 async function initializeContext() {
   if (!initialization) initialization = rawRequest<AppSettings>("/api/settings", {
     headers: selectedBabyId ? { "X-Baby-Id": String(selectedBabyId) } : {}
-  }).then((settings) => rememberBaby(settings.active_baby_id)).catch((error) => {
+  }).then((settings) => rememberBaby(settings.active_baby_id, settings.profile_stamp)).catch((error) => {
     initialization = null
     throw error
   })
@@ -62,7 +66,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const revision = contextRevision
   const result = await rawRequest<T>(path, {
     ...init,
-    headers: { "X-Baby-Id": String(selectedBabyId), ...init?.headers }
+    headers: { "X-Baby-Id": String(selectedBabyId), "X-Caregiver": encodeURIComponent(preferences(selectedBabyId || 0).name), ...init?.headers }
   })
   if (revision !== contextRevision) throw new DOMException("The selected baby changed.", "AbortError")
   return result
@@ -70,21 +74,62 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function settingsMutation(path: string, init: RequestInit) {
   const settings = await request<AppSettings>(path, init)
-  rememberBaby(settings.active_baby_id)
+  rememberBaby(settings.active_baby_id, settings.profile_stamp)
   return settings
+}
+
+export function journal<T>(path: string, method = "GET", data?: unknown) {
+  return request<T>("/api/journal/"+path, {method, body: JSON.stringify(data)})
+}
+
+function sendEntry(item: Submission) {
+  return rawRequest<BabyEvent>("/api/events", {
+    method:"POST", body:JSON.stringify(item.payload),
+    headers:{ "X-Baby-Id":String(item.babyId), "Idempotency-Key":item.id, "X-Caregiver":encodeURIComponent(item.caregiver), "X-Profile-Stamp":item.stamp }
+  })
+}
+
+async function addEntry(payload: EventPayload) {
+  await initializeContext()
+  const babyId = selectedBabyId!
+  const revision = contextRevision
+  const prefs = preferences(babyId)
+  const created = Date.now()
+  const item: Submission = { id:requestId(), babyId, stamp, caregiver:prefs.name, payload:{started_at:new Date(created).toISOString(), ...payload}, created }
+  try {
+    const event = await sendEntry(item)
+    if (revision !== contextRevision) throw new DOMException("Profile changed", "AbortError")
+    return event
+  } catch (error) {
+    if (!(error instanceof TypeError) || !prefs.offline || !stamp || revision !== contextRevision ||
+        !["bottle","diaper","observation","clothes_change","food","milestone","handover","pump_left","pump_right","nap"].includes(payload.type)) throw error
+    await enqueue(item)
+    const time = new Date(created).toISOString()
+    return { id:-created, queued:item.id, status:"completed", started_at:time, created_at:time, updated_at:time, ended_at:null, duration_seconds:null, notes:null, metadata:null, value_real:null, value_text:null, ...item.payload } as BabyEvent
+  }
+}
+
+let syncing = false
+export async function flushPending(id: number, profileStamp: string) {
+  if (syncing || !profileStamp) return
+  syncing = true
+  try {
+    for (const item of await pending(id,profileStamp)) {
+      if (id !== selectedBabyId || profileStamp !== stamp) return
+      await sendEntry(item)
+      await discard(item.id)
+    }
+  } finally { syncing = false }
 }
 
 const serverApi = {
   events: (params = new URLSearchParams()) => request<EventList>(`/api/events?${params}`),
   running: () => request<BabyEvent[]>("/api/events/running"),
   stoolAlert: () => request<StoolAlert>("/api/alerts/stool"),
-  createEvent: (payload: EventPayload) => request<BabyEvent>("/api/events", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  }),
-  startEvent: (type: EventType) => request<BabyEvent>("/api/events/start", {
-    method: "POST",
-    body: JSON.stringify({ type })
+  createEvent: addEntry,
+  startEvent: (type: EventType, metadata?: BabyEvent["metadata"]) => request<BabyEvent>("/api/events/start", {
+    method: "POST", headers: { "Idempotency-Key": requestId() },
+    body: JSON.stringify({ type, metadata })
   }),
   stopEvent: (id: number, notes?: string) => request<BabyEvent>(`/api/events/${id}/stop`, {
     method: "POST",
@@ -94,10 +139,10 @@ const serverApi = {
     method: "PATCH",
     body: JSON.stringify(payload)
   }),
-  deleteEvent: (id: number) => request<void>(`/api/events/${id}`, { method: "DELETE" }),
+  deleteEvent: (id: number, expected?: string) => request<void>(`/api/events/${id}`, { method: "DELETE", headers: expected ? { "If-Unmodified-Since-Event": expected } : {} }),
   settings: async () => {
     const settings = await request<AppSettings>("/api/settings")
-    rememberBaby(settings.active_baby_id)
+    rememberBaby(settings.active_baby_id, settings.profile_stamp)
     return settings
   },
   updateLanguage: (language: LanguagePreference) => request<AppSettings>("/api/settings/language", {
@@ -182,7 +227,7 @@ export interface NotificationAction {
 }
 export interface WebhookSettings {
   enabled: boolean
-  provider: 'ntfy' | 'gotify'
+  provider: 'ntfy' | 'gotify' | 'json'
   url: string
   hasToken: boolean
   token?: string

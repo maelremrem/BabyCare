@@ -1,5 +1,6 @@
 import { TIMER_TYPES, EDITABLE_FIELDS, nowIso, sendApiError } from "./constants.js"
 import { activeBabyId, parseEvent, eventFilters } from "./repository.js"
+import { submitEvent } from "./journal.js"
 import { validateEvent } from "./validation.js"
 
 export function registerEventsRoutes(app, db) {
@@ -65,21 +66,23 @@ export function registerEventsRoutes(app, db) {
     const timestamp = nowIso()
     const babyId = activeBabyId(request)
     const start = started_at ? new Date(started_at).toISOString() : timestamp
-    const result = db.prepare(`
-      INSERT INTO events (baby_id, type, status, started_at, value_real, value_text, notes, metadata, created_at, updated_at)
-      VALUES (@baby_id, @type, 'completed', @started_at, @value_real, @value_text, @notes, @metadata, @created_at, @updated_at)
+    return submitEvent(db, request, response, () => db.prepare(`
+      INSERT INTO events (caregiver, ended_at, duration_seconds, baby_id, type, status, started_at, value_real, value_text, notes, metadata, created_at, updated_at)
+      VALUES (@caregiver, @ended_at, @duration, @baby_id, @type, 'completed', @started_at, @value_real, @value_text, @notes, @metadata, @created_at, @updated_at)
     `).run({
       type,
       baby_id: babyId,
       started_at: start,
+      caregiver: request.caregiver,
+      ended_at: request.body.ended_at ?? null,
+      duration: request.body.duration_seconds ?? null,
       value_real: value_real ?? null,
       value_text: value_text ?? null,
       notes: notes?.trim() || null,
       metadata: metadata ? JSON.stringify(metadata) : null,
       created_at: timestamp,
       updated_at: timestamp
-    })
-    response.status(201).json(parseEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(result.lastInsertRowid)))
+    }))
   })
 
   app.post("/api/events/start", (request, response) => {
@@ -89,7 +92,10 @@ export function registerEventsRoutes(app, db) {
     }
     const timestamp = nowIso()
     const babyId = activeBabyId(request)
-    const startTimer = db.transaction(() => {
+    if (type === "nap" && db.prepare("SELECT 1 FROM events WHERE baby_id=? AND type='nap' AND status='running'").get(babyId)) {
+      return response.status(409).json({ code: "already_sleeping", error: "Already sleeping" })
+    }
+    return submitEvent(db, request, response, () => {
       db.prepare(`
         UPDATE events
         SET status = 'completed',
@@ -99,10 +105,11 @@ export function registerEventsRoutes(app, db) {
         WHERE baby_id = @baby_id AND status = 'running'
       `).run({ baby_id: babyId, ended_at: timestamp, updated_at: timestamp })
       return db.prepare(`
-        INSERT INTO events (baby_id, type, status, started_at, notes, metadata, created_at, updated_at)
-        VALUES (@baby_id, @type, 'running', @started_at, @notes, @metadata, @created_at, @updated_at)
+        INSERT INTO events (caregiver, baby_id, type, status, started_at, notes, metadata, created_at, updated_at)
+        VALUES (@caregiver, @baby_id, @type, 'running', @started_at, @notes, @metadata, @created_at, @updated_at)
       `).run({
         type,
+        caregiver: request.caregiver,
         baby_id: babyId,
         started_at: timestamp,
         notes: notes?.trim() || null,
@@ -111,8 +118,7 @@ export function registerEventsRoutes(app, db) {
         updated_at: timestamp
       })
     })
-    const result = startTimer()
-    response.status(201).json(parseEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(result.lastInsertRowid)))
+
   })
 
   app.post("/api/events/:id/stop", (request, response) => {
@@ -148,7 +154,9 @@ export function registerEventsRoutes(app, db) {
   })
 
   app.delete("/api/events/:id", (request, response) => {
-    const result = db.prepare("DELETE FROM events WHERE id = ? AND baby_id = ?").run(request.params.id, activeBabyId(request))
+    const expected = request.get("If-Unmodified-Since-Event")
+    const result = db.prepare("DELETE FROM events WHERE id = ? AND baby_id = ? AND (? IS NULL OR updated_at=?)")
+      .run(request.params.id, activeBabyId(request), expected || null, expected || null)
     if (!result.changes) return sendApiError(response, 404, "event_not_found")
     response.status(204).end()
   })
