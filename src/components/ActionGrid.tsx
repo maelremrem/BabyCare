@@ -23,6 +23,7 @@ interface ActionGridProps {
   nextBreast: "breast_left" | "breast_right"
   feedingType: FeedingType
   bottleDefaultQuantity?: number
+  canRepeatBottle?: boolean
   onChanged: () => Promise<void>
   onOpenCare: () => void
   onTimerStartAttempt?: () => void
@@ -32,7 +33,7 @@ interface ActionGridProps {
 const actionClass = "h-20 min-w-0 whitespace-normal flex-col gap-2 rounded-2xl border-border bg-card text-sm font-semibold tracking-wide shadow-none active:scale-[.97] sm:h-24"
 const activeBreastClass = "border-primary/50 text-primary"
 
-export function ActionGrid({ babyId, nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
+export function ActionGrid({ babyId, canRepeatBottle=false, nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
   const { locale, t } = useI18n()
   const [prefs] = usePreferences(babyId)
   const [ago,setAgo] = useState(0)
@@ -138,7 +139,7 @@ export function ActionGrid({ babyId, nextBreast, feedingType, bottleDefaultQuant
         {hasBottleFeeding(feedingType) ? (
           <Button key="bottle" variant="outline" className={actionClass}
             onPointerDown={e=>{
-              if(e.button!==0 || e.currentTarget.closest(".tile-editing")) return
+              if(!canRepeatBottle || e.button!==0 || e.currentTarget.closest(".tile-editing")) return
               repeated.current=false
               cancelRepeat()
               repeat.current=setTimeout(()=>{ repeated.current=true; void create("bottle",{type:"bottle",value_real:bottleDefaultQuantity},t.eventLabels.bottle+" · "+bottleDefaultQuantity+" ml") },700)
@@ -151,7 +152,7 @@ export function ActionGrid({ babyId, nextBreast, feedingType, bottleDefaultQuant
             setBottleOpen(true)
           }}>
             <Milk className="size-6" /> {t.eventLabels.bottle}
-            <span aria-hidden className="text-[11px] text-muted-foreground">{locale==="fr"?"Maintenir":"Hold"} · {bottleDefaultQuantity} ml</span>
+            {canRepeatBottle && <span aria-hidden className="text-[11px] text-muted-foreground">{locale==="fr"?"Maintenir":"Hold"} · {bottleDefaultQuantity} ml</span>}
           </Button>
         ) : null}
         <Popover key="diaper" open={diaperOpen} onOpenChange={open => { if (!busy.current) {setAgo(0);setDiaperOpen(open)} }}>

@@ -155,7 +155,7 @@ export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, f
 
       <section className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
         <SectionTitle>{t.tracking.quickActions}</SectionTitle>
-        <ActionGrid babyId={babyId} nextBreast={nextBreast} feedingType={feedingType} bottleDefaultQuantity={lastBottleQuantity} onChanged={onChanged} onOpenCare={onOpenCare} onTimerStartAttempt={onTimerStartAttempt} onTimerStartFailed={onTimerStartFailed} />
+        <ActionGrid babyId={babyId} canRepeatBottle={lastBottle?.value_real!=null} nextBreast={nextBreast} feedingType={feedingType} bottleDefaultQuantity={lastBottleQuantity} onChanged={onChanged} onOpenCare={onOpenCare} onTimerStartAttempt={onTimerStartAttempt} onTimerStartFailed={onTimerStartFailed} />
       </section>
 
       <div className="space-y-3 lg:col-start-2">

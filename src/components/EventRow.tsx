@@ -64,6 +64,8 @@ const EVENT_ICONS: Record<EventType, LucideIcon> = {
 export function EventRow({ event, onClick, showIcon = false }: EventRowProps) {
   const { locale, t } = useI18n()
   const Icon = EVENT_ICONS[event.type]
+  const text = event.type!=="stock" ? event.value_text : event.value_text==="milk"
+    ? (locale==="fr"?"Lait (ml)":"Milk (ml)") : (locale==="fr"?"Couches":"Diapers")
   const diaperType = typeof event.metadata?.diaper_type === "string" ? event.metadata.diaper_type : null
   const regurgitationAmount = typeof event.metadata?.amount === "string" ? event.metadata.amount : null
   const irritationLocations = Array.isArray(event.metadata?.locations)
@@ -122,7 +124,7 @@ export function EventRow({ event, onClick, showIcon = false }: EventRowProps) {
       <div className="min-w-0">
         <div className="font-medium">{event.metadata?.sleep_kind === "night" ? (locale === "fr" ? "Nuit" : "Night") : t.eventLabels[event.type]}</div>
         {event.caregiver && <p className="truncate text-xs text-primary">{event.caregiver}</p>}
-        {event.value_text && event.type!=="daily_care" && <p className="break-words text-sm">{[event.value_text,event.metadata?.dose,event.metadata?.allergen,event.metadata?.reaction,event.type==="stock"?event.value_real:null].filter(v=>v!=null && v!=="").join(" · ")}</p>}
+        {event.value_text && event.type!=="daily_care" && <p className="break-words text-sm">{[text,event.metadata?.dose,event.metadata?.allergen,event.metadata?.reaction,event.type==="stock"?event.value_real:null].filter(v=>v!=null && v!=="").join(" · ")}</p>}
         {event.notes && <p className="truncate text-xs text-muted-foreground">{event.notes}</p>}
       </div>
       {detail && <Badge variant="secondary" className="max-w-40 truncate">{detail}</Badge>}

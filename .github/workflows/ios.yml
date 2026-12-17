@@ -9,13 +9,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ios-companion-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   simulator:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen
+      - run: command -v xcodegen || brew install xcodegen
       - name: Build app and widget for the iOS simulator
         working-directory: ios
         run: |
