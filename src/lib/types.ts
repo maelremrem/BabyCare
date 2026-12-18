@@ -9,6 +9,13 @@ export const EVENT_LABELS = {
   pump_right: "Tire-lait · Sein droit",
   bottle: "Biberon",
   nap: "Sieste",
+  medication: "Médicament",
+  food: "Aliment",
+  tooth: "Dent",
+  milestone: "Première fois",
+  handover: "Transmission",
+  stock: "Inventaire",
+  reminder: "Rappel",
   bath: "Bain",
   face_care: "Visage",
   cord_care: "Cordon",
@@ -80,6 +87,7 @@ export interface BabyProfile {
 }
 
 export interface AppSettings {
+  profile_stamp?: string
   active_baby_id: number
   babies: BabyProfile[]
   accent_color: AccentColor
@@ -91,6 +99,8 @@ export interface AppSettings {
 }
 
 export interface BabyEvent {
+  caregiver?: string | null
+  queued?: string
   id: number
   type: EventType
   status: "running" | "completed"

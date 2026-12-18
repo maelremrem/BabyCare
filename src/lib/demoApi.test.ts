@@ -88,3 +88,17 @@ test("does not make the demo report a newer client version when the simulated up
   expect(info.updateAvailable).toBe(true)
   vi.useRealTimers()
 })
+
+test("keeps the demo journal and timers independent for each profile",async()=>{
+  const {demoApi}=await import("./demoApi")
+  const first=(await demoApi.settings()).active_baby_id
+  await demoApi.createEvent({type:"handover",value_text:"Primary"})
+  const second=await demoApi.createBaby("Second","","","mixed","green")
+  expect((await demoApi.events()).total).toBe(0)
+  await demoApi.startEvent("nap",{sleep_kind:"night"})
+  await demoApi.selectBaby(first)
+  expect(await demoApi.running()).toHaveLength(0)
+  expect((await demoApi.events(new URLSearchParams({type:"handover"}))).total).toBe(1)
+  await demoApi.selectBaby(second.active_baby_id)
+  expect((await demoApi.running())[0].metadata?.sleep_kind).toBe("night")
+})

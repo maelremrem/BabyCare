@@ -1,3 +1,4 @@
+import { migrateJournal } from "./journal.js"
 import { notificationContext } from "./notification-context.js"
 import Database from "better-sqlite3"
 import fs from "node:fs"
@@ -187,11 +188,13 @@ export function createDatabase(databasePath = process.env.DATABASE_PATH || path.
     CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
   `)
 
-  db.transaction(() => migrateToBabies(db))()
+  db.transaction(() => { migrateToBabies(db); migrateJournal(db) })()
   return db
 }
 
 export function cleanupTemporaryData(db) {
+  db.prepare("DELETE FROM submissions WHERE submitted_at < ?").run(Date.now() - 90 * 86400000)
+  db.prepare("DELETE FROM journal_log WHERE logged_at < datetime('now', '-30 days')").run()
   db.prepare("DELETE FROM daily_care WHERE date < date('now', '-7 days')").run()
   db.prepare(`
     DELETE FROM bath_sessions

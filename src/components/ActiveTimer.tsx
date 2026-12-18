@@ -15,7 +15,7 @@ interface ActiveTimerProps {
 }
 
 export function ActiveTimer({ event, onChanged }: ActiveTimerProps) {
-  const { t } = useI18n()
+  const { t,locale } = useI18n()
   const now = useClock()
   const [notes, setNotes] = useState(event.notes || "")
   const [saving, setSaving] = useState(false)
@@ -50,10 +50,10 @@ export function ActiveTimer({ event, onChanged }: ActiveTimerProps) {
       <div className="flex items-center gap-3">
         <Timer className="hidden size-5 shrink-0 text-primary sm:block" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-primary">{t.eventLabels[event.type]} · {t.activeTimer.running}</p>
+          <p className="text-xs font-semibold text-primary">{event.metadata?.sleep_kind==="night"?(locale==="fr"?"Nuit":"Night"):t.eventLabels[event.type]} · {t.activeTimer.running}</p>
           <p className="font-mono text-2xl font-semibold tabular-nums">{formatTimer(elapsed)}</p>
         </div>
-        <Button className="h-12 shrink-0" disabled={saving} onClick={() => void finish()}><CircleStop />{t.activeTimer.stop}</Button>
+        <Button className="h-12 shrink-0" disabled={saving} onClick={() => void finish()}><CircleStop />{event.type==="nap"?(locale==="fr"?"Réveil":"Wake up"):t.activeTimer.stop}</Button>
       </div>
       <details className="mt-1">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted-foreground">{t.ux.details}</summary>

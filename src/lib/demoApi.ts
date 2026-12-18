@@ -1,4 +1,5 @@
 import type { AccentColor, AppSettings, BabyEvent, BabySex, DailyCare, EventList, EventPayload, EventType, FeedingType, StoolAlert, UpdateStatus, VersionInfo } from "@/lib/types"
+import { preferences } from "./preferences"
 import { EVENT_LABELS } from "@/lib/types"
 import type { LanguagePreference } from "@/lib/i18n"
 
@@ -8,6 +9,7 @@ interface DemoState {
   nextDailyCareId: number
   settings: AppSettings
   events: BabyEvent[]
+  profiles?: Record<string, {events:BabyEvent[];dailyCare:DailyCare[]}>
   dailyCare: DailyCare[]
 }
 
@@ -258,6 +260,16 @@ function activeBabySettings(state: DemoState): AppSettings {
   }
 }
 
+function switchDemo(state:DemoState, babyId:number) {
+  state.profiles ??= {}
+  state.profiles[state.settings.active_baby_id]={events:state.events,dailyCare:state.dailyCare}
+  const saved=state.profiles[babyId]
+  state.events=saved?.events || []
+  state.dailyCare=saved?.dailyCare || []
+  state.settings.active_baby_id=babyId
+  delete state.profiles[babyId]
+}
+
 function saveSettings(state: DemoState) {
   state.settings = activeBabySettings(state)
   writeState(state)
@@ -308,11 +320,12 @@ function addCompletedEvent(state: DemoState, payload: EventPayload) {
   const startedAt = payload.started_at ? new Date(payload.started_at).toISOString() : timestamp
   const event: BabyEvent = {
     id: state.nextEventId++,
+    caregiver: preferences(state.settings.active_baby_id).name,
     type: payload.type,
     status: "completed",
     started_at: startedAt,
     ended_at: payload.ended_at || null,
-    duration_seconds: payload.duration_seconds ?? null,
+    duration_seconds: payload.ended_at ? Math.round((Date.parse(payload.ended_at)-Date.parse(startedAt))/1000) : payload.duration_seconds ?? null,
     value_real: payload.value_real ?? null,
     value_text: payload.value_text ?? null,
     notes: payload.notes?.trim() || null,
@@ -360,7 +373,7 @@ export const demoApi = {
     return addCompletedEvent(readState(), payload)
   },
 
-  async startEvent(type: EventType): Promise<BabyEvent> {
+  async startEvent(type: EventType, metadata?: BabyEvent["metadata"]): Promise<BabyEvent> {
     if (!TIMER_TYPES.has(type)) throw new Error("This action cannot be timed.")
     const state = readState()
     const timestamp = nowIso()
@@ -381,8 +394,9 @@ export const demoApi = {
       value_real: null,
       value_text: null,
       notes: null,
-      metadata: null
+      metadata: metadata || null
     })
+    event.caregiver=preferences(state.settings.active_baby_id).name
     state.events.push(event)
     writeState(state)
     return event
@@ -407,6 +421,7 @@ export const demoApi = {
     const event = state.events.find((item) => item.id === id)
     if (!event) throw new Error("Event not found.")
     Object.assign(event, payload, { updated_at: nowIso() })
+    if (event.status==="completed" && event.duration_seconds!=null) event.ended_at=new Date(Date.parse(event.started_at)+event.duration_seconds*1000).toISOString()
     writeState(state)
     return event
   },
@@ -453,14 +468,14 @@ export const demoApi = {
       accent_color: accentColor
     }
     state.settings.babies.push(baby)
-    state.settings.active_baby_id = baby.id
+    switchDemo(state,baby.id)
     return saveSettings(state)
   },
 
   async selectBaby(babyId: number): Promise<AppSettings> {
     const state = readState()
     if (!state.settings.babies.some((baby) => baby.id === babyId)) throw new Error("Baby not found.")
-    state.settings.active_baby_id = babyId
+    switchDemo(state,babyId)
     return saveSettings(state)
   },
 
@@ -468,7 +483,8 @@ export const demoApi = {
     const state = readState()
     if (state.settings.babies.length <= 1) throw new Error("The last baby cannot be deleted.")
     state.settings.babies = state.settings.babies.filter((baby) => baby.id !== babyId)
-    if (state.settings.active_baby_id === babyId) state.settings.active_baby_id = state.settings.babies[0].id
+    if (state.settings.active_baby_id === babyId) switchDemo(state,state.settings.babies[0].id)
+    if(state.profiles)delete state.profiles[babyId]
     return saveSettings(state)
   },
 

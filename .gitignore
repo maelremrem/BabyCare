@@ -1,5 +1,8 @@
+playwright-report/
+test-results/
 node_modules
 dist
+dist-demo
 dist-modern
 dist-ios15
 data/*.db
@@ -10,3 +13,7 @@ data/*.db-*
 # Local credentials and verified database snapshots
 data/.auth-password
 data/backups/
+
+__pycache__/
+ios/*.xcodeproj/
+ios/*/Info.plist

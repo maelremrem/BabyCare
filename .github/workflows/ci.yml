@@ -21,3 +21,13 @@ jobs:
         run: npm run check
       - name: Vérifier les distributions modernes et iOS 15
         run: npm run build:distribution
+      - name: Tester les parcours mobile et tablette
+        run: |
+          if command -v google-chrome >/dev/null; then
+            export CHROMIUM_PATH="$(command -v google-chrome)"
+          else
+            npx playwright install chromium --only-shell
+          fi
+          npm run test:e2e
+      - name: Vérifier les sources Home Assistant
+        run: python3 -m compileall -q custom_components/babycare

@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BabyCare",
+        "data": {
+          "name": "Name",
+          "url": "URL",
+          "token": "API key"
+        }
+      },
+      "reauth_confirm": {
+        "data": {
+          "token": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach BabyCare",
+      "invalid_auth": "Invalid key or profile"
+    },
+    "abort": {
+      "already_configured": "Already configured"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_bottle": {
+        "name": "Last bottle"
+      },
+      "last_diaper": {
+        "name": "Last diaper"
+      },
+      "next_bottle": {
+        "name": "Estimated next bottle"
+      },
+      "daily_milk": {
+        "name": "Daily milk"
+      },
+      "daily_diapers": {
+        "name": "Daily diapers"
+      },
+      "sleep_today": {
+        "name": "Sleep today"
+      },
+      "milk_stock": {
+        "name": "Milk stock"
+      },
+      "diaper_stock": {
+        "name": "Diaper stock"
+      }
+    },
+    "button": {
+      "start_sleep": {
+        "name": "Start sleep"
+      },
+      "stop_sleep": {
+        "name": "Stop sleep"
+      }
+    },
+    "binary_sensor": {
+      "sleeping": {
+        "name": "Sleeping"
+      }
+    }
+  }
+}

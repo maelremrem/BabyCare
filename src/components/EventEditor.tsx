@@ -23,12 +23,13 @@ const toLocalInput = (value: string) => {
 }
 
 export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps) {
-  const { t } = useI18n()
+  const { t,locale } = useI18n()
   const [pumpType, setPumpType] = useState<"pump_left" | "pump_right">("pump_left")
   const [notes, setNotes] = useState("")
   const [startedAt, setStartedAt] = useState("")
   const [value, setValue] = useState("")
   const [detail, setDetail] = useState("")
+  const [extras,setExtras] = useState<NonNullable<BabyEvent["metadata"]>>({})
   const [durationHours, setDurationHours] = useState("0")
   const [durationMinutes, setDurationMinutes] = useState("0")
   const [durationSeconds, setDurationSeconds] = useState("0")
@@ -38,13 +39,14 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
   useEffect(() => {
     if (!event) return
     if (event.type === "pump_left" || event.type === "pump_right") setPumpType(event.type)
+    setExtras(event.metadata || {})
     setNotes(event.notes || "")
     setStartedAt(toLocalInput(event.started_at))
     setValue(event.value_real == null
       ? event.value_text || ""
       : event.type === "weight"
         ? event.value_real.toFixed(3)
-        : ["bottle", "pump_left", "pump_right"].includes(event.type)
+        : ["bottle", "pump_left", "pump_right","stock"].includes(event.type)
           ? event.value_real.toFixed(0)
         : event.value_real.toFixed(1))
     setDetail(event.type === "diaper" && typeof event.metadata?.diaper_type === "string"
@@ -81,25 +83,26 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
   if (!event) return null
 
   const save = async () => {
-    const isNumericMeasurement = event.type === "temperature" || event.type === "weight" || event.type === "height" || ["bottle", "pump_left", "pump_right"].includes(event.type)
+    if (event.type==="stock" && !value.trim()) throw new Error(t.common.actionImpossible)
+    const isNumericMeasurement = event.type === "temperature" || event.type === "weight" || event.type === "height" || ["bottle", "pump_left", "pump_right","stock"].includes(event.type)
     const isTimer = event.type === "breast_left" || event.type === "breast_right" || event.type === "nap"
     const duration = Number(durationHours) * 3600 + Number(durationMinutes) * 60 + Number(durationSeconds)
     const metadata = event.type === "diaper"
-      ? { ...event.metadata, diaper_type: detail }
+      ? { ...extras, diaper_type: detail }
       : event.type === "regurgitation"
         ? { ...event.metadata, amount: detail || "medium" }
       : event.type === "irritation"
         ? { locations: irritationLocations }
         : event.type === "vitamin"
           ? { vitamins }
-        : event.metadata
+        : extras
     await api.updateEvent(event.id, {
       type: event.type === "pump_left" || event.type === "pump_right" ? pumpType : event.type,
       notes,
-      started_at: new Date(startedAt).toISOString(),
+      started_at: startedAt===toLocalInput(event.started_at)?event.started_at:new Date(startedAt).toISOString(),
       value_real: isNumericMeasurement ? Number(value) : event.value_real,
       value_text: !isNumericMeasurement && event.value_text != null ? value : event.value_text,
-      duration_seconds: isTimer ? Math.round(duration) : undefined,
+      duration_seconds: isTimer && event.status!=="running" ? Math.round(duration) : undefined,
       metadata
     })
     toast.success(t.eventEditor.updated)
@@ -122,6 +125,21 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
             {t.eventEditor.dateTime}
             <Input type="datetime-local" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} />
           </label>
+          {["medication","food","milestone","handover","reminder"].includes(event.type) &&
+            <label className="grid gap-2 text-sm">{t.eventLabels[event.type]}
+              <Input value={value} onChange={e=>setValue(e.target.value)} />
+            </label>}
+          {event.type==="stock" && <label className="grid gap-2 text-sm">
+            {event.value_text==="milk"?(locale==="fr"?"Lait (ml)":"Milk (ml)"):(locale==="fr"?"Couches":"Diapers")}
+            <Input required type="number" min={0} step={1} value={value} onChange={e=>setValue(e.target.value)}/>
+          </label>}
+          {(event.type==="medication"?["dose"]:event.type==="food"?["allergen","reaction"]:[]).map(key=>
+            <label key={key} className="grid gap-2 text-sm">{{dose:"Dose",allergen:locale==="fr"?"Allergène":"Allergen",reaction:locale==="fr"?"Réaction":"Reaction"}[key]}
+              <Input value={String(extras[key]||"")} onChange={e=>setExtras({...extras,[key]:e.target.value})} />
+            </label>)}
+          {event.type==="reminder" && typeof extras.due==="string" && <label className="grid gap-2 text-sm">
+            {locale==="fr"?"Échéance":"Due"}<Input type="datetime-local" value={toLocalInput(extras.due)} onChange={e=>{if(e.target.value)setExtras({...extras,due:new Date(e.target.value).toISOString()})}}/>
+          </label>}
           {event.type === "temperature" && (
             <label className="grid gap-2 text-sm font-medium">
               {t.eventEditor.temperature}
@@ -155,7 +173,7 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
               <Input type="number" min="1" max="1000" step="1" value={value} onChange={(e) => setValue(e.target.value)} />
             </label>
           )}
-          {(event.type === "breast_left" || event.type === "breast_right" || event.type === "nap") && (
+          {event.status!=="running" && (event.type === "breast_left" || event.type === "breast_right" || event.type === "nap") && (
             <fieldset className="grid gap-2">
               <legend className="text-sm font-medium">{t.eventEditor.duration}</legend>
               <div className="grid grid-cols-3 gap-3">

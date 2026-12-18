@@ -41,7 +41,13 @@ export function validateEvent(input, existing = null, route = "/") {
     if (Object.keys(value).some((key) => !["type", "notes", "metadata"].includes(key))) return { error: "invalid_payload" }
     return { value }
   }
-  if (!existing && (value.ended_at !== undefined || value.duration_seconds !== undefined)) return { error: "invalid_payload" }
+  if (!existing && (value.ended_at !== undefined || value.duration_seconds !== undefined) && !(value.type === "nap" && value.started_at && value.ended_at && Date.parse(value.ended_at) <= Date.now() && value.duration_seconds === undefined)) return { error: "invalid_payload" }
+  const meta = typeof event.metadata === "string" ? JSON.parse(event.metadata) : event.metadata
+  if (["medication", "food", "milestone", "handover", "reminder"].includes(event.type) && !event.value_text) return { error: "invalid_payload" }
+  if (event.type === "medication" && (typeof meta?.dose !== "string" || !meta.dose.trim())) return { error: "invalid_payload" }
+  if (event.type === "tooth" && (!/^[5-8][1-5]$/.test(event.value_text) || (existing && existing.value_text !== event.value_text))) return { error: "invalid_payload" }
+  if (event.type === "reminder" && !validTimestamp(meta?.due)) return { error: "invalid_date" }
+  if (event.type === "stock" && (!["milk", "diapers"].includes(event.value_text) || !Number.isSafeInteger(event.value_real) || event.value_real < 0 || event.value_real > 1e7)) return { error: "invalid_payload" }
   const range = MEASUREMENTS[event.type]
   if (range && (!Number.isFinite(event.value_real) || event.value_real < range[0] || event.value_real > range[1])) return { error: range[2] }
   if (event.value_real != null && !Number.isFinite(event.value_real)) return { error: "invalid_payload" }

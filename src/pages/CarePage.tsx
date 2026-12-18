@@ -1,3 +1,4 @@
+import { showSaved } from "@/lib/saved"
 import { useRef, useState } from "react"
 import {
   Baby,
@@ -108,9 +109,9 @@ export function CarePage({ babyId, care, onChanged, onValidated }: CarePageProps
     setError("")
     setValidating(true)
     try {
-      await api.validateDailyCare(types)
+      const added = await api.validateDailyCare(types)
       setSelected([])
-      toast.success(t.care.validated)
+      showSaved(added,t.care.validated,locale==="fr",onChanged)
       try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
       onValidated?.()
     } catch (error) {
@@ -127,8 +128,8 @@ export function CarePage({ babyId, care, onChanged, onValidated }: CarePageProps
     setError("")
     setRecordingBath(true)
     try {
-      await api.createEvent({ type: "bath" })
-      toast.success(t.care.bathRecorded)
+      const added = await api.createEvent({ type: "bath" })
+      showSaved(added,t.care.bathRecorded,locale==="fr",onChanged)
       try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
       onValidated?.()
     } catch (error) {

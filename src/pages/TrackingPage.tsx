@@ -1,4 +1,7 @@
-import { AlertTriangle, Bath, Milk, Moon, Thermometer, WalletCards } from "lucide-react"
+import { usePreferences } from "@/lib/preferences"
+import { midnight, periodStats, nextBottle } from "../../server/metrics.js"
+import type { Dashboard } from "@/hooks/useDashboard"
+import { Clock, CalendarDays, AlertTriangle, Bath, Milk, Moon, Thermometer, WalletCards } from "lucide-react"
 import { ActionGrid } from "@/components/ActionGrid"
 import { ContentLoading } from "@/components/ContentLoading"
 import { EventRow } from "@/components/EventRow"
@@ -14,6 +17,7 @@ import { hasBottleFeeding, hasBreastFeeding, type BabyEvent, type FeedingType, t
 import { dateKey, dayHeading, formatDuration, formatTime, groupEventsByDay, relativeTime } from "@/lib/dates"
 
 interface TrackingPageProps {
+  dashboard?:Dashboard
   babyId?: number
   events: BabyEvent[]
   running: BabyEvent[]
@@ -27,9 +31,10 @@ interface TrackingPageProps {
   onTimerStartFailed?: () => void
 }
 
-export function TrackingPage({ babyId, events, loading, stoolAlert, feedingType = "breast", onChanged, onEdit, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: TrackingPageProps) {
+export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, feedingType = "breast", onChanged, onEdit, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: TrackingPageProps) {
   const { locale, t } = useI18n()
   const now = useClock()
+  const [prefs] = usePreferences(babyId)
   const [routine] = useRoutinePreferences(babyId)
   const breastEnabled = hasBreastFeeding(feedingType)
   const bottleEnabled = hasBottleFeeding(feedingType)
@@ -70,6 +75,7 @@ export function TrackingPage({ babyId, events, loading, stoolAlert, feedingType 
 
   const feedingInfo = [
     breastEnabled ? {
+      kind:"breast",
       testId: "feeding-info-card",
       label: t.tracking.feeding,
       icon: Milk,
@@ -85,6 +91,7 @@ export function TrackingPage({ babyId, events, loading, stoolAlert, feedingType 
       caption: `${breastFeedingsToday} ${breastFeedingsToday === 1 ? t.tracking.feedingsTodaySingular : t.tracking.feedingsTodayPlural}`
     } : null,
     bottleEnabled ? {
+      kind:"bottle",
       testId: breastEnabled ? "bottle-info-card" : "feeding-info-card",
       label: t.tracking.bottle,
       icon: Milk,
@@ -120,20 +127,35 @@ export function TrackingPage({ babyId, events, loading, stoolAlert, feedingType 
     }
   ]
 
+  const todayStats=periodStats(events,midnight(now),midnight(now,1),now)
+  const dayStats=periodStats(events,new Date(+now-86400000),now,now)
+  const estimate=dashboard?.next_bottle ? new Date(dashboard.next_bottle) : nextBottle(events,now)
+  const cards: Record<string,React.ReactNode> = {
+    ...Object.fromEntries(feedingInfo.map(item=>[item.kind,<InfoCard key={item.kind} {...item}/>])),
+    diaper:<CompactInfoCard {...otherInfo[0]} />,
+    sleep:<CompactInfoCard label={t.ux.sleep} icon={Moon} primary={lastSleep?.status === "running" ? t.activeTimer.running : lastSleep ? relativeTime(lastSleep.started_at,locale) : t.ux.noRecord} secondary={todayStats.sleep?formatDuration(Math.floor(todayStats.sleep),locale)+" · "+t.ux.today:""}/>,
+    day:<CompactInfoCard label={locale==="fr"?"Dernières 24 h":"Last 24h"} icon={CalendarDays} primary={dayStats.diapers+" "+(locale==="fr"?(dayStats.diapers>1?"couches":"couche"):(dayStats.diapers===1?"diaper":"diapers"))} secondary={bottleEnabled?dayStats.volume+" ml":formatDuration(Math.floor(dayStats.sleep),locale)}/>,
+    next:bottleEnabled && estimate && estimate>now && <CompactInfoCard label={locale==="fr"?"Biberon estimé":"Estimated bottle"} icon={Clock} primary={"≈ "+formatTime(estimate.toISOString(),locale)} secondary={locale==="fr"?"Selon l’historique":"Based on history"}/>
+  }
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
       <section className="lg:col-start-2 lg:row-start-1">
         <SectionTitle>{t.ux.summary}</SectionTitle>
-        <div data-testid="feeding-info-grid" className={`grid grid-cols-2 gap-2 ${feedingInfo.length === 1 ? "[&>div:first-child]:row-span-2" : ""}`}>
-          {feedingInfo.map((item) => <InfoCard key={item.testId} {...item} />)}
-          <CompactInfoCard {...otherInfo[0]} />
-          <CompactInfoCard label={t.ux.sleep} icon={Moon} primary={lastSleep?.status === "running" ? t.activeTimer.running : lastSleep ? relativeTime(lastSleep.started_at, locale) : t.ux.noRecord} secondary={lastSleep ? formatDuration(lastSleep.duration_seconds, locale) : ""} />
+        <div data-testid="feeding-info-grid" className="grid grid-cols-2 gap-2">
+          {prefs.order.filter(key=>!prefs.hidden.includes(key) && cards[key]).map(key=>
+            <div className={prefs.wide.includes(key)?"col-span-2":"min-w-0 [&>div]:h-full"} key={key}>{cards[key]}</div>)}
         </div>
+        {dashboard?.reminders.slice(0,2).map(row=><button key={row.id} className="mt-2 block w-full break-words rounded-xl border p-3 text-left text-sm" onClick={()=>onEdit(row)}>
+          {t.eventLabels.reminder} · {new Date(String(row.metadata?.due)).toLocaleString(locale)} · {row.value_text}
+        </button>)}
+        {dashboard && (dashboard.milk_stock?.low || dashboard.diaper_stock?.low) && <p className="mt-2 text-sm text-amber-400">
+          {locale==="fr"?"Stock faible":"Low stock"} · {dashboard.milk_stock?.low && dashboard.milk_stock.left+" ml "} {dashboard.diaper_stock?.low && dashboard.diaper_stock.left+" "+t.tracking.diaper}
+        </p>}
       </section>
 
       <section className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
         <SectionTitle>{t.tracking.quickActions}</SectionTitle>
-        <ActionGrid nextBreast={nextBreast} feedingType={feedingType} bottleDefaultQuantity={lastBottleQuantity} onChanged={onChanged} onOpenCare={onOpenCare} onTimerStartAttempt={onTimerStartAttempt} onTimerStartFailed={onTimerStartFailed} />
+        <ActionGrid babyId={babyId} canRepeatBottle={lastBottle?.value_real!=null} nextBreast={nextBreast} feedingType={feedingType} bottleDefaultQuantity={lastBottleQuantity} onChanged={onChanged} onOpenCare={onOpenCare} onTimerStartAttempt={onTimerStartAttempt} onTimerStartFailed={onTimerStartFailed} />
       </section>
 
       <div className="space-y-3 lg:col-start-2">
@@ -212,12 +234,12 @@ function InfoCard({ testId, label, icon: Icon, primary, secondary, elapsed, capt
     <Card data-testid={testId} className="gap-0 bg-card/80 py-3">
       <CardContent className="flex items-start gap-2 px-3 py-0">
         <Icon className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <div>
+        <div className="@container relative flex-1">
           <p className="text-xs font-medium text-muted-foreground">{label}</p>
           <p className="mt-1 text-sm font-semibold">{elapsed || primary}</p>
           {elapsed ? <p className="mt-1 text-xs text-muted-foreground"><span>{primary}</span>{secondary ? ` · ${secondary}` : ""}</p> : null}
-          {caption ? <p className="mt-1 text-xs font-medium text-primary">{caption}</p> : null}
-          {dailyTotal ? <p className="mt-1 text-sm font-semibold text-primary">{dailyTotal}</p> : null}
+          {caption ? <p className="mt-1 text-xs font-medium text-primary @min-[255px]:absolute @min-[255px]:right-0 @min-[255px]:top-0">{caption}</p> : null}
+          {dailyTotal ? <p className="mt-1 text-sm font-semibold text-primary @min-[255px]:absolute @min-[255px]:right-0 @min-[255px]:top-5">{dailyTotal}</p> : null}
         </div>
       </CardContent>
     </Card>

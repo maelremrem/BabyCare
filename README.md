@@ -24,6 +24,10 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > BabyCare requires a family password. On first startup, a password is generated beside the database in `.auth-password` (readable only by the service user). See [authentication, backups and upgrades](docs/operations.md). Use HTTPS when accessing it beyond a trusted local network.
 
+## BabyCare 0.8.0
+
+Open **Family** to share handovers, log sleep, medication, food reactions, teeth and milestones, monitor supplies, and compare the last 7, 30 or 90 days. The [0.8 guide](docs/0.8.md) covers offline collection, PDF reports, connected devices, backups and testing.
+
 ## Features
 
 - quick actions for frequent care events;
@@ -358,6 +362,10 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 
 > [!IMPORTANT]
 > BabyCare demande un mot de passe familial. Au premier démarrage, un mot de passe est généré à côté de la base dans `.auth-password` (lisible uniquement par le compte du service). Consultez le [guide de connexion, sauvegarde et mise à niveau](docs/operations.md). Utilisez HTTPS pour tout accès au-delà du réseau local de confiance.
+
+## BabyCare 0.8.0
+
+L’onglet **Famille** regroupe les transmissions, le sommeil, les prises de médicaments, les aliments, les dents, les premières fois et les stocks. Le [guide 0.8](docs/0.8.md) détaille les tendances, le rapport PDF, le mode hors ligne, les intégrations et la copie des sauvegardes.
 
 ## Fonctionnalités
 

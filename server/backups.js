@@ -55,3 +55,27 @@ export async function restoreBackup(source, destination) {
     throw error
   } finally { db.close() }
 }
+
+export const backupStatus = { lastLocal: null, lastReplica: null, replica: Boolean(process.env.BABYCARE_REPLICA_DIR), error: false }
+
+export async function scheduledBackup(db, replica = process.env.BABYCARE_REPLICA_DIR) {
+  try {
+    const source = await backupDatabase(db)
+    backupStatus.lastLocal = new Date().toISOString()
+    if (replica) {
+      if (!path.isAbsolute(replica) || !fs.statSync(replica).isDirectory()) throw new Error("Missing replica directory")
+      const target = path.join(replica, path.basename(source))
+      const temporary = target+".tmp"
+      try {
+        await fs.promises.copyFile(source, temporary, fs.constants.COPYFILE_EXCL)
+        verifyBackup(temporary)
+        await fs.promises.rename(temporary, target)
+      } finally { await fs.promises.rm(temporary, { force: true }) }
+      backupStatus.lastReplica = new Date().toISOString()
+    }
+    backupStatus.error = false
+  } catch (error) {
+    backupStatus.error = true
+    throw error
+  }
+}
