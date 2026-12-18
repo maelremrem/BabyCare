@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { ArrowUp, Expand, Printer, RotateCcw, Trash2 } from "lucide-react"
+import { ArrowUp, Expand, RotateCcw, Trash2 } from "lucide-react"
 import { isDemoMode, journal } from "@/lib/api"
 import { usePreferences } from "@/lib/preferences"
 import { useI18n } from "@/lib/i18n"
@@ -15,7 +15,6 @@ interface Diagnostics {
   events: number
   database_bytes: number
   timezone: string
-  printer: boolean
   backup: { lastLocal: string | null; lastReplica: string | null; replica: boolean; error: boolean }
 }
 interface Key {
@@ -129,7 +128,6 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
   const [diag, setDiag] = useState<Diagnostics>()
   const [keys, setKeys] = useState<Key[]>([])
   const [token, setToken] = useState("")
-  const [printing, setPrinting] = useState(false)
   const [refresh, setRefresh] = useState(0)
   useEffect(() => {
     let active = true
@@ -145,7 +143,6 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
       active = false
     }
   }, [refreshKey, refresh, t])
-  const kinds = fr ? ["Jour", "Semaine", "Transmission", "Stock"] : ["Day", "Week", "Handover", "Stock"]
   return (
     <div className="min-w-0 space-y-4">
       <section className="space-y-3 rounded-2xl border bg-card p-4">
@@ -223,38 +220,7 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
       </section>
       {diag && (
         <section className="space-y-2 rounded-2xl border bg-card p-4 text-sm">
-          <h3 className="font-semibold">PAPER//CTRL</h3>
-          {!diag.printer ? (
-            <p className="text-muted-foreground">
-              {fr ? "Configure PAPERCTRL_URL sur le serveur." : "Set PAPERCTRL_URL on the server."}
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {["day", "week", "handover", "stock"].map((kind, i) => (
-                <Button
-                  key={kind}
-                  variant="outline"
-                  disabled={printing}
-                  onClick={async () => {
-                    if (!confirm((fr ? "Imprimer ce ticket ? " : "Print ticket? ") + kinds[i])) return
-                    setPrinting(true)
-                    try {
-                      await journal("print", "POST", { kind, locale })
-                      toast.success(fr ? "Ticket envoyé" : "Ticket sent")
-                    } catch {
-                      toast.error(t.common.actionImpossible)
-                    } finally {
-                      setPrinting(false)
-                    }
-                  }}
-                >
-                  <Printer />
-                  {kinds[i]}
-                </Button>
-              ))}
-            </div>
-          )}
-          <h3 className="border-t pt-3 font-semibold">{fr ? "Diagnostic" : "Diagnostics"}</h3>
+          <h3 className="font-semibold">{fr ? "Diagnostic" : "Diagnostics"}</h3>
           <p>
             BabyCare {diag.version} · Node {diag.node} · {diag.timezone}
           </p>

@@ -66,7 +66,6 @@ export function registerKeyManagement(app, db, service) {
       database_bytes: db.pragma("page_count", { simple: true }) * db.pragma("page_size", { simple: true }),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       backup: backupStatus,
-      printer: Boolean(process.env.PAPERCTRL_URL),
       events: db.prepare("SELECT count(*) n FROM events WHERE baby_id=?").get(req.babyId).n
     })
   )

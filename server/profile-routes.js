@@ -132,10 +132,6 @@ export function registerProfileRoutes(app, db) {
     const remove = db.transaction(() => {
       db.prepare("DELETE FROM babies WHERE id = ?").run(babyId)
       db.prepare("DELETE FROM notification_actions WHERE baby_id=?").run(babyId)
-      db.prepare("DELETE FROM app_settings WHERE key IN (?,?)").run(
-        "low_stock_" + babyId + "_milk",
-        "low_stock_" + babyId + "_diapers"
-      )
     })
     remove()
     response.json(readSettings(db, request.babyId))
