@@ -907,3 +907,40 @@ test("stale profiles and repeat tooth submissions never create entries",()=>with
   assert.equal((await fetch(base+"/api/journal/dashboard")).status,200)
   assert.equal((await fetch(base+"/api/journal/window").then(r=>r.json())).length,1)
 }))
+
+test("Mini settings, restricted writes, replay protection and revocation",()=>withServer(async base=>{
+  const manage=(path="",method="GET",body)=>fetch(base+"/api/journal/keys"+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+  const mint=async mini=>(await (await manage("","POST",{name:"Mini",control:true,mini})).json()).key
+  const generic=await mint(false),key=await mint(true)
+  assert.match(key,/^bm_/)
+  const call=(token,body,id="a".repeat(32))=>globalThis.fetch(base+"/api/v1/mini"+(body?"/events":""),{
+    method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json","Idempotency-Key":id,
+      "X-Baby-Id":"999","X-Mini-Board":"xiao-esp32c3","X-Mini-Version":"1.4.0"},body:JSON.stringify(body)})
+  assert.equal((await call(generic,{ml:120})).status,403)
+  assert.equal((await call(key)).status,200)
+  const [mini,other]=await (await manage()).json()
+  assert.equal(mini.board,"xiao-esp32c3")
+  const config={fps:15,flip:true,animations:false,english:true,sensitivity:2}
+  const path="/"+mini.id+"/mini"
+  assert.equal((await manage("/"+other.id+"/mini","PUT",config)).status,404)
+  assert.equal((await manage(path,"PUT",{...config,fps:90})).status,400)
+  const settings=await (await manage(path,"PUT",config)).json()
+  assert.ok(settings.revision)
+  for(const entry of [{ml:0},{diaper:"invalid"},{ml:180,diaper:"mixed"},{type:"medication"}])
+    assert.equal((await call(key,entry)).status,400)
+  assert.equal((await call(key,{ml:180},"wrong")).status,400)
+  assert.equal((await call(key,{ml:180})).status,201)
+  assert.equal((await call(key,{ml:180})).status,200)
+  assert.equal((await call(key,{ml:200})).status,409)
+  for(const [i,diaper] of ["urine","stool","mixed"].entries())
+    assert.equal((await call(key,{diaper},String(i).repeat(32))).status,201)
+  const state=await (await call(key)).json()
+  assert.equal(state.daily_milk,180)
+  assert.equal(state.last_ml,180)
+  assert.deepEqual(state.settings,settings)
+  const timer=await globalThis.fetch(base+"/api/v1/sleep/start",{method:"POST",headers:{Authorization:"Bearer "+key}})
+  assert.equal(timer.status,200)
+  assert.equal((await (await call(key)).json()).sleep_id,(await timer.json()).timer.id)
+  await manage("/"+mini.id,"DELETE")
+  assert.equal((await call(key)).status,401)
+}))
