@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "BabyCare integrations",
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "security": [
     {
@@ -104,6 +104,27 @@
     }
   },
   "paths": {
+    "/api/v1/mini": {
+      "get": {
+        "summary": "Mini dashboard, current sleep, estimated bottle and device settings",
+        "parameters": [
+          {"in":"header","name":"X-Mini-Board","schema":{"type":"string","enum":["xiao-esp32c3","supermini-esp32c3"]}},
+          {"in":"header","name":"X-Mini-Version","schema":{"type":"string"}}
+        ],
+        "responses":{"200":{"description":"Profile name, daily_milk, last_ml, last_bottle, next_bottle, sleep_id, sleep_start and settings"},"403":{"description":"Mini key required"}}
+      }
+    },
+    "/api/v1/mini/events": {
+      "post": {
+        "summary":"Record a bottle or diaper using a dedicated Mini key",
+        "parameters":[{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","pattern":"^[a-f0-9]{32}$"}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{"oneOf":[
+          {"type":"object","additionalProperties":false,"required":["ml"],"properties":{"ml":{"type":"integer","minimum":10,"maximum":1000}}},
+          {"type":"object","additionalProperties":false,"required":["diaper"],"properties":{"diaper":{"type":"string","enum":["urine","stool","mixed"]}}}
+        ]}}}},
+        "responses":{"201":{"description":"Created"},"200":{"description":"Already recorded"},"400":{"description":"Invalid entry"},"403":{"description":"Mini key required"},"409":{"description":"Check history"}}
+      }
+    },
     "/api/v1/summary": {
       "get": {
         "summary": "Read daily totals (ml and seconds) and current timer",

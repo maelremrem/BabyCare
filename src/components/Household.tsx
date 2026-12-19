@@ -17,7 +17,20 @@ interface Diagnostics {
   timezone: string
   backup: { lastLocal: string | null; lastReplica: string | null; replica: boolean; error: boolean }
 }
+interface MiniSettings {
+  fps: number
+  sensitivity: number
+  english: boolean
+  flip: boolean
+  animations: boolean
+  revision: string
+}
 interface Key {
+  mini: number | null
+  settings: MiniSettings | null
+  board: string | null
+  firmware: string | null
+  last_seen: string | null
   id: number
   name: string
   control: number
@@ -73,7 +86,8 @@ export function Logbook({ onChanged, refreshKey }: { onChanged: () => Promise<vo
         <div key={row.id} className="flex items-center justify-between gap-3 border-t py-2 text-sm">
           <div className="min-w-0 break-words">
             <span className="text-xs text-muted-foreground">
-              {new Date(row.logged_at.replace(" ", "T") + "Z").toLocaleString(locale)} · {labels[row.operation]}
+              {new Date(row.logged_at.replace(" ", "T") + "Z").toLocaleString(locale)} ·{" "}
+              {labels[row.operation]}
             </span>
             <p>
               {[
@@ -122,10 +136,96 @@ export function Logbook({ onChanged, refreshKey }: { onChanged: () => Promise<vo
   )
 }
 
+function MiniControls({ device, refresh }: { device: Key; refresh: () => void }) {
+  const { locale, t } = useI18n()
+  const fr = locale === "fr"
+  const settings = device.settings
+  const [saving, setSaving] = useState(false)
+  return (
+    <details className="space-y-2 text-sm">
+      <summary className="cursor-pointer text-primary">
+        {fr ? "Configurer le Mini" : "Configure Mini"}
+      </summary>
+      <p>
+        {device.last_seen
+          ? [device.board, device.firmware, new Date(device.last_seen).toLocaleString(locale)].join(" · ")
+          : fr
+            ? "En attente de connexion"
+            : "Waiting for connection"}
+      </p>
+      <form
+        key={settings?.revision}
+        className="grid gap-3"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          const data = new FormData(e.currentTarget)
+          setSaving(true)
+          try {
+            await journal("keys/" + device.id + "/mini", "PUT", {
+              fps: Number(data.get("fps")),
+              sensitivity: Number(data.get("sensitivity")),
+              flip: data.has("flip"),
+              english: data.has("english"),
+              animations: data.has("animations")
+            })
+            toast.success(
+              fr
+                ? "Réglages enregistrés pour la prochaine synchronisation"
+                : "Settings saved for the next sync"
+            )
+            refresh()
+          } catch {
+            toast.error(t.common.actionImpossible)
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        <label>
+          {fr ? "Fluidité" : "Frame rate"}{" "}
+          <select className="rounded border bg-background p-2" name="fps" defaultValue={settings?.fps ?? 30}>
+            {[5, 15, 30, 60].map((f) => (
+              <option key={f} value={f}>
+                {f} fps
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {fr ? "Sensibilité" : "Sensitivity"}{" "}
+          <select
+            className="rounded border bg-background p-2"
+            name="sensitivity"
+            defaultValue={settings?.sensitivity ?? 1}
+          >
+            {(fr ? ["Faible", "Normale", "Haute"] : ["Low", "Normal", "High"]).map((label, i) => (
+              <option key={i} value={i}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <input name="flip" type="checkbox" defaultChecked={settings?.flip} />{" "}
+          {fr ? "Retourner l’écran" : "Flip screen"}
+        </label>
+        <label>
+          <input name="animations" type="checkbox" defaultChecked={settings?.animations ?? true} /> Animations
+        </label>
+        <label>
+          <input name="english" type="checkbox" defaultChecked={settings?.english} /> English
+        </label>
+        <Button disabled={saving}>{fr ? "Envoyer les réglages" : "Send settings"}</Button>
+      </form>
+    </details>
+  )
+}
+
 function Integrations({ refreshKey }: { refreshKey: number }) {
   const { locale, t } = useI18n()
   const fr = locale === "fr"
   const [diag, setDiag] = useState<Diagnostics>()
+  const [mini, setMini] = useState(false)
   const [keys, setKeys] = useState<Key[]>([])
   const [token, setToken] = useState("")
   const [refresh, setRefresh] = useState(0)
@@ -154,24 +254,27 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
           </a>
         </p>
         {keys.map((k) => (
-          <div key={k.id} className="flex items-center justify-between gap-2 break-all text-sm">
-            {k.name} · {k.control ? t.ux.sleep : fr ? "Lecture" : "Read"}
-            <Button
-              variant="ghost"
-              aria-label={fr ? "Révoquer" : "Revoke"}
-              onClick={async () => {
-                if (!confirm((fr ? "Révoquer " : "Revoke ") + k.name + " ?")) return
-                try {
-                  await journal("keys/" + k.id, "DELETE")
-                  setToken("")
-                  setRefresh((x) => x + 1)
-                } catch {
-                  toast.error(t.common.actionImpossible)
-                }
-              }}
-            >
-              <Trash2 />
-            </Button>
+          <div key={k.id} className="border-b pb-2">
+            <div className="flex items-center justify-between gap-2 break-all text-sm">
+              {k.name} · {k.mini ? "BabyCare Mini" : k.control ? t.ux.sleep : fr ? "Lecture" : "Read"}
+              <Button
+                variant="ghost"
+                aria-label={fr ? "Révoquer" : "Revoke"}
+                onClick={async () => {
+                  if (!confirm((fr ? "Révoquer " : "Revoke ") + k.name + " ?")) return
+                  try {
+                    await journal("keys/" + k.id, "DELETE")
+                    setToken("")
+                    setRefresh((x) => x + 1)
+                  } catch {
+                    toast.error(t.common.actionImpossible)
+                  }
+                }}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+            {k.mini && <MiniControls device={k} refresh={() => setRefresh((x) => x + 1)} />}
           </div>
         ))}
         <form
@@ -183,10 +286,12 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
             try {
               const result = await journal<{ key: string }>("keys", "POST", {
                 name: data.get("name"),
-                control: data.has("control")
+                mini,
+                control: mini || data.has("control")
               })
               setToken(result.key)
               setRefresh((x) => x + 1)
+              setMini(false)
               form.reset()
             } catch {
               toast.error(t.common.actionImpossible)
@@ -201,9 +306,20 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
             maxLength={60}
           />
           <label className="flex items-center gap-2">
-            <input name="control" type="checkbox" />
-            {fr ? "Autoriser le contrôle du sommeil" : "Allow sleep control"}
+            <input type="checkbox" checked={mini} onChange={(e) => setMini(e.target.checked)} /> BabyCare Mini
           </label>
+          {mini ? (
+            <p>
+              {fr
+                ? "Cette clé autorise les biberons, les couches et le sommeil. Colle-la dans le portail Wi-Fi du Mini."
+                : "This key allows bottles, diapers and sleep. Paste it in the Mini Wi-Fi portal."}
+            </p>
+          ) : (
+            <label className="flex items-center gap-2">
+              <input name="control" type="checkbox" />
+              {fr ? "Autoriser le contrôle du sommeil" : "Allow sleep control"}
+            </label>
+          )}
           <Button variant="outline">{fr ? "Générer une clé" : "Generate key"}</Button>
         </form>
         {token && (
@@ -225,7 +341,8 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
             BabyCare {diag.version} · Node {diag.node} · {diag.timezone}
           </p>
           <p>
-            SQLite · {(diag.database_bytes / 1048576).toFixed(2)} MB · {diag.events} {fr ? "entrées" : "entries"}
+            SQLite · {(diag.database_bytes / 1048576).toFixed(2)} MB · {diag.events}{" "}
+            {fr ? "entrées" : "entries"}
           </p>
           <p>
             {fr ? "En ligne depuis" : "Uptime"} · {Math.floor(diag.uptime / 60)} min
@@ -276,11 +393,21 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
           <Input maxLength={60} value={prefs.name} onChange={(e) => change({ name: e.target.value })} />
         </label>
         <label className="grid gap-1">
-          {fr ? "Biberons favoris en ml, séparés par des virgules" : "Favorite volumes in ml, comma separated"}
-          <Input maxLength={50} value={prefs.favorites} onChange={(e) => change({ favorites: e.target.value })} />
+          {fr
+            ? "Biberons favoris en ml, séparés par des virgules"
+            : "Favorite volumes in ml, comma separated"}
+          <Input
+            maxLength={50}
+            value={prefs.favorites}
+            onChange={(e) => change({ favorites: e.target.value })}
+          />
         </label>
         <label className="flex gap-2">
-          <input type="checkbox" checked={prefs.night} onChange={(e) => change({ night: e.target.checked })} />
+          <input
+            type="checkbox"
+            checked={prefs.night}
+            onChange={(e) => change({ night: e.target.checked })}
+          />
           {fr ? "Mode nuit automatique" : "Automatic night mode"}
         </label>
         {prefs.night && (

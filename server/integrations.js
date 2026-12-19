@@ -1,3 +1,4 @@
+import { registerMini, registerMiniSettings } from "./mini.js"
 import crypto from "node:crypto"
 import { nowIso, sendApiError } from "./constants.js"
 import { parseEvent } from "./repository.js"
@@ -47,6 +48,7 @@ export function overview(db, id, now = new Date()) {
 }
 
 export function registerKeyManagement(app, db, service) {
+  registerMiniSettings(app, db)
   app.get("/api/journal/dashboard", (req, res) => {
     const reminders = db
       .prepare(
@@ -72,22 +74,25 @@ export function registerKeyManagement(app, db, service) {
   app.get("/api/journal/keys", (req, res) =>
     res.json(
       db
-        .prepare("SELECT id,name,control,created_at FROM integration_keys WHERE baby_id=? ORDER BY id DESC")
+        .prepare(
+          "SELECT k.id,k.name,k.control,k.created_at,m.key_id AS mini,m.settings,m.last_seen,m.firmware,m.board FROM integration_keys k LEFT JOIN mini_devices m ON m.key_id=k.id WHERE k.baby_id=? ORDER BY k.id DESC"
+        )
         .all(req.babyId)
+        .map((row) => ({ ...row, settings: JSON.parse(row.settings) }))
     )
   )
   app.post("/api/journal/keys", (req, res) => {
     const { name, control } = req.body || {}
     if (typeof name !== "string" || !name.trim() || name.length > 60 || typeof control !== "boolean")
       return sendApiError(res, 400, "invalid_payload")
-    const key = "bc_" + crypto.randomBytes(32).toString("base64url")
-    db.prepare("INSERT INTO integration_keys(baby_id,name,control,digest,created_at) VALUES (?,?,?,?,?)").run(
-      req.babyId,
-      name.trim(),
-      Number(control),
-      digest(key),
-      nowIso()
-    )
+    const mini = req.body.mini === true
+    const key = (mini ? "bm_" : "bc_") + crypto.randomBytes(32).toString("base64url")
+    db.transaction(() => {
+      const result = db
+        .prepare("INSERT INTO integration_keys(baby_id,name,control,digest,created_at) VALUES (?,?,?,?,?)")
+        .run(req.babyId, name.trim(), Number(mini || control), digest(key), nowIso())
+      if (mini) db.prepare("INSERT INTO mini_devices(key_id) VALUES (?)").run(result.lastInsertRowid)
+    })()
     res.status(201).json({ key })
   })
   app.delete("/api/journal/keys/:id", (req, res) => {
@@ -100,16 +105,24 @@ export function registerIntegrations(app, db, broadcastChange) {
   app.get("/api/v1/openapi.json", (_req, res) => res.json(spec))
   app.use("/api/v1", (req, res, next) => {
     res.set("Cache-Control", "no-store")
-    const token = /^Bearer (bc_[\w-]{43})$/.exec(req.get("Authorization") || "")?.[1]
+    const token = /^Bearer (b[cm]_[\w-]{43})$/.exec(req.get("Authorization") || "")?.[1]
     const key =
-      token && db.prepare("SELECT baby_id,name,control FROM integration_keys WHERE digest=?").get(digest(token))
+      token &&
+      db
+        .prepare(
+          "SELECT k.id,k.baby_id,k.name,k.control,m.key_id AS mini FROM integration_keys k LEFT JOIN mini_devices m ON m.key_id=k.id WHERE digest=?"
+        )
+        .get(digest(token))
     if (!key) return res.status(401).json({ error: "Invalid token" })
     if (!key.control && !["GET", "HEAD"].includes(req.method))
       return res.status(403).json({ error: "Read-only key" })
-    req.integration = key
+    req.integration = { ...key, device: digest(token).slice(0, 32) }
     next()
   })
-  app.get("/api/v1/summary", (req, res) => res.json({...overview(db, req.integration.baby_id),can_control:Boolean(req.integration.control)}))
+  registerMini(app, db, overview, broadcastChange)
+  app.get("/api/v1/summary", (req, res) =>
+    res.json({ ...overview(db, req.integration.baby_id), can_control: Boolean(req.integration.control) })
+  )
   app.post("/api/v1/sleep/:action", (req, res) => {
     const { baby_id: id, name } = req.integration
     const action = req.params.action
@@ -141,7 +154,7 @@ export function registerIntegrations(app, db, broadcastChange) {
       .immediate()
     if (!changed) return res.status(409).json({ error: "Timer changed" })
     broadcastChange()
-    res.json({...overview(db, id),can_control:true})
+    res.json({ ...overview(db, id), can_control: true })
   })
   app.use("/api/v1", (_req, res) => res.sendStatus(404))
 }

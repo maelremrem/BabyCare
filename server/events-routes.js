@@ -61,29 +61,7 @@ export function registerEventsRoutes(app, db) {
     next()
   })
 
-  app.post("/api/events", (request, response) => {
-    const { type, started_at, value_real, value_text, notes, metadata } = request.body
-    const timestamp = nowIso()
-    const babyId = activeBabyId(request)
-    const start = started_at ? new Date(started_at).toISOString() : timestamp
-    return submitEvent(db, request, response, () => db.prepare(`
-      INSERT INTO events (caregiver, ended_at, duration_seconds, baby_id, type, status, started_at, value_real, value_text, notes, metadata, created_at, updated_at)
-      VALUES (@caregiver, @ended_at, @duration, @baby_id, @type, 'completed', @started_at, @value_real, @value_text, @notes, @metadata, @created_at, @updated_at)
-    `).run({
-      type,
-      baby_id: babyId,
-      started_at: start,
-      caregiver: request.caregiver,
-      ended_at: request.body.ended_at ?? null,
-      duration: request.body.duration_seconds ?? null,
-      value_real: value_real ?? null,
-      value_text: value_text ?? null,
-      notes: notes?.trim() || null,
-      metadata: metadata ? JSON.stringify(metadata) : null,
-      created_at: timestamp,
-      updated_at: timestamp
-    }))
-  })
+  app.post("/api/events", (request, response) => createCompletedEvent(db,request,response))
 
   app.post("/api/events/start", (request, response) => {
     const { type, notes, metadata } = request.body
@@ -158,4 +136,28 @@ export function registerEventsRoutes(app, db) {
     response.status(204).end()
   })
 
+}
+
+export function createCompletedEvent(db,request,response){
+  const { type, started_at, value_real, value_text, notes, metadata } = request.body
+  const timestamp = nowIso()
+  const babyId = activeBabyId(request)
+  const start = started_at ? new Date(started_at).toISOString() : timestamp
+  return submitEvent(db, request, response, () => db.prepare(`
+    INSERT INTO events (caregiver, ended_at, duration_seconds, baby_id, type, status, started_at, value_real, value_text, notes, metadata, created_at, updated_at)
+    VALUES (@caregiver, @ended_at, @duration, @baby_id, @type, 'completed', @started_at, @value_real, @value_text, @notes, @metadata, @created_at, @updated_at)
+  `).run({
+    type,
+    baby_id: babyId,
+    started_at: start,
+    caregiver: request.caregiver,
+    ended_at: request.body.ended_at ?? null,
+    duration: request.body.duration_seconds ?? null,
+    value_real: value_real ?? null,
+    value_text: value_text ?? null,
+    notes: notes?.trim() || null,
+    metadata: metadata ? JSON.stringify(metadata) : null,
+    created_at: timestamp,
+    updated_at: timestamp
+  }))
 }

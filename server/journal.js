@@ -40,6 +40,10 @@ export function migrateJournal(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, baby_id INTEGER NOT NULL REFERENCES babies(id) ON DELETE CASCADE,
       name TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, control INTEGER NOT NULL, created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS mini_devices (
+      key_id INTEGER PRIMARY KEY REFERENCES integration_keys(id) ON DELETE CASCADE,
+      settings TEXT, board TEXT, firmware TEXT, last_seen TEXT
+    );
   `)
   for (const op of ["INSERT", "UPDATE", "DELETE"]) {
     const row = op === "INSERT" ? "NEW" : "OLD"
@@ -116,7 +120,7 @@ export function submitEvent(db, req, res, insert) {
   const event = result && db.prepare("SELECT * FROM events WHERE baby_id=? AND id=?").get(req.babyId, result.id)
   if (!event)
     return res.status(409).json({ code: "possible_duplicate", error: "Possible duplicate. Check history." })
-  res.status(result.replay ? 200 : 201).json(parseEvent(event))
+  res.status(result.replay ? 200 : 201).json(req.integration?.mini ? {id:event.id,type:event.type} : parseEvent(event))
 }
 
 export function registerJournal(app, db) {
