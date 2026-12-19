@@ -17,3 +17,7 @@ data/backups/
 __pycache__/
 ios/*.xcodeproj/
 ios/*/Info.plist
+
+quickstart/.env
+quickstart/backups/
+quickstart/sauvegardes/

@@ -1,20 +1,20 @@
 # Connexion, sauvegardes et mise à niveau
 
-## Première connexion à partir de la version 0.2
+## Première connexion
 
-L’API, les exports et le widget nécessitent désormais une connexion. Les installations existantes conservent leurs données. L’écran de connexion apparaît après la mise à niveau.
+Le [démarrage rapide](../quickstart/README.md) crée un mot de passe dans le volume si le fichier est absent et écoute par défaut sur la machine locale. Dans le dossier rapide, utiliser `docker compose exec -T babycare cat /data/.auth-password` en privé.
 
-Au premier démarrage, BabyCare ne demande aucun mot de passe. L’application est accessible sur le réseau local de confiance. Vous pouvez définir un mot de passe de 6 caractères minimum dans les paramètres.
+En installation classique, sans mot de passe configuré ni fichier existant, la connexion est libre. Limiter l’accès à la machine locale pendant la configuration et définir un mot de passe dans **Paramètres → Mot de passe** avant d’autoriser le réseau. Un mot de passe existant est conservé. Lorsqu’il est activé, l’application, les exports et le widget demandent une connexion.
 
-Le script d’installation Debian indique explicitement qu’aucun mot de passe n’est défini au premier démarrage. Lors d’une réinstallation, un mot de passe existant est conservé et affiché à nouveau.
+Emplacements par défaut du fichier lorsqu’il existe :
 
-- Installation systemd : `sudo cat /var/lib/babycare/.auth-password`
-- Docker : `docker compose exec babycare cat /data/.auth-password`
-- Développement : lire `data/.auth-password` sur le serveur.
+- Installation systemd : `/var/lib/babycare/.auth-password`
+- Docker : `/data/.auth-password` dans le conteneur
+- Développement : `data/.auth-password` sur le serveur
 
 Le mot de passe familial donne accès à tous les profils et aux opérations d’administration, y compris suppression, mise à jour et retour à la version précédente. Il ne s’agit pas de comptes individuels avec des rôles distincts.
 
-Pour choisir le mot de passe, configurer `BABYCARE_PASSWORD` ou `BABYCARE_PASSWORD_FILE` dans l’environnement du service, puis le redémarrer. Il doit contenir au moins 6 caractères. Éviter de placer le secret dans le dépôt. Sans variable, modifier le fichier généré et redémarrer permet de le renouveler. Les sessions existantes sont alors invalidées.
+Pour choisir le mot de passe, configurer `BABYCARE_PASSWORD` ou `BABYCARE_PASSWORD_FILE` dans l’environnement du service, puis le redémarrer. Il doit contenir au moins 6 caractères. Éviter de placer le secret dans le dépôt. Sans variable, modifier le fichier de mot de passe et redémarrer permet de le renouveler. Les sessions existantes sont alors invalidées.
 
 Dans **Paramètres → Mot de passe**, renseigner le mot de passe actuel, le nouveau (au moins 6 caractères) et sa confirmation. Le changement est enregistré dans le fichier de mot de passe et reste actif après redémarrage. La session courante est renouvelée et les autres sessions sont invalidées. Les mots de passe existants ne sont pas raccourcis automatiquement. Si `BABYCARE_PASSWORD` est défini, il reste géré par la configuration du serveur et le changement dans l’interface est refusé. Un fichier fourni par `BABYCARE_PASSWORD_FILE` doit être remplaçable par le compte du service.
 

@@ -1,0 +1,66 @@
+name: Quick start
+on:
+  pull_request:
+    paths:
+      - 'quickstart/**'
+      - '.github/workflows/quickstart.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: quickstart
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate new install, login, backups and recreation
+        env:
+          BABYCARE_PORT: "13127"
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 120
+          test "$(docker compose port babycare 3000)" = "127.0.0.1:13127"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:13127/api/settings)" = 401
+          docker compose exec -T babycare node - <<'JS'
+          const fs = require("node:fs")
+          const password = fs.readFileSync("/data/.auth-password","utf8").trim()
+          if (password.length !== 24) throw Error("Unexpected initial password length")
+          fetch("http://127.0.0.1:3000/api/auth/session",{
+            method:"POST",headers:{"X-BabyCare-Request":"1","Content-Type":"application/json"},
+            body: JSON.stringify({password})
+          }).then(r=>{if (!r.ok || !r.headers.has("set-cookie")) throw Error("Login failed")})
+          JS
+          before=$(docker compose exec -T babycare sha256sum /data/.auth-password)
+          docker compose exec -T babycare node server/backup-cli.js backup
+          docker compose up -d --force-recreate --wait --wait-timeout 120
+          test "$before" = "$(docker compose exec -T babycare sha256sum /data/.auth-password)"
+          docker compose exec -T babycare sh -ec 'test -s /data/babycare.db && test -n "$(ls /data/backups)"'
+      - if: always()
+        run: docker compose down -v
+  windows-launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise the launcher with a simulated Docker CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $folder = Join-Path $env:RUNNER_TEMP "BabyCare test"
+          Copy-Item quickstart $folder -Recurse
+          @'
+          @echo off
+          echo %* >> calls.txt
+          if "%1"=="info" exit /b 0
+          if "%4"=="port" echo 192.0.2.1:3000
+          exit /b 0
+          '@ | Set-Content "$folder/docker.cmd" -Encoding ascii
+          "Y"," " | Set-Content "$folder/input.txt" -Encoding ascii
+          Push-Location $folder
+          cmd /c "Start-BabyCare.cmd < input.txt"
+          if ($LASTEXITCODE -ne 0) {throw "Launcher failed"}
+          $calls = Get-Content calls.txt -Raw
+          if ($calls -notmatch 'up -d --wait' -or $calls -notmatch 'cat /data/.auth-password') {throw "Incomplete launch"}
+          Pop-Location
