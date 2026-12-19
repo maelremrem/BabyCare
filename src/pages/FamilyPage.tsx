@@ -1,3 +1,4 @@
+import { currentParent } from "@/lib/identity"
 import { useEffect, useState } from "react"
 import {
   Activity,
@@ -21,6 +22,7 @@ import { useI18n } from "@/lib/i18n"
 import { usePreferences } from "@/lib/preferences"
 import { Button } from "@/components/ui/button"
 import { EventRow } from "@/components/EventRow"
+import {useClock} from "@/hooks/useClock"
 import { Trends } from "@/components/Trends"
 import { FamilyEntry } from "@/components/FamilyEntry"
 import { Household, Logbook } from "@/components/Household"
@@ -56,9 +58,9 @@ export default function FamilyPage({ settings, connected, refreshKey, onChanged,
   const [events, setEvents] = useState<BabyEvent[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState(false)
-  const [now, setNow] = useState(() => new Date())
+  const now=useClock(30000, events)
   const [count, setCount] = useState(15)
-  const receipt = "babycare.read." + id + "." + prefs.name
+  const receipt = "babycare.read." + id + "." + (currentParent ? "parent-"+currentParent.id : prefs.name)
   const [since, setSince] = useState(0)
   useEffect(() => {
     try {
@@ -75,7 +77,7 @@ export default function FamilyPage({ settings, connected, refreshKey, onChanged,
         if (active) {
           setEvents(rows)
           setError(false)
-          setNow(new Date())
+
         }
       })
       .catch(() => {
@@ -88,10 +90,6 @@ export default function FamilyPage({ settings, connected, refreshKey, onChanged,
       active = false
     }
   }, [id, refreshKey])
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30000)
-    return () => clearInterval(timer)
-  }, [])
   const sections = [
     { id: "book", label: fr ? "Journal" : "Journal", icon: BookOpen },
     { id: "trends", label: fr ? "Tendances" : "Trends", icon: Activity },

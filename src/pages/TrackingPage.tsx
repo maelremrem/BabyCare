@@ -33,7 +33,7 @@ interface TrackingPageProps {
 
 export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, feedingType = "breast", onChanged, onEdit, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: TrackingPageProps) {
   const { locale, t } = useI18n()
-  const now = useClock()
+  const now = useClock(30000, events)
   const [prefs] = usePreferences(babyId)
   const [routine] = useRoutinePreferences(babyId)
   const breastEnabled = hasBreastFeeding(feedingType)
@@ -109,7 +109,7 @@ export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, f
     {
       label: t.tracking.diaper,
       icon: WalletCards,
-      primary: lastDiaperType ? (t.diaperTypes[lastDiaperType as keyof typeof t.diaperTypes] || lastDiaperType) : t.common.none,
+      primary: lastDiaperType ? (t.diaperTypes[lastDiaperType as keyof typeof t.diaperTypes] || lastDiaperType) : lastDiaper ? formatTime(lastDiaper.started_at,locale) : t.common.none,
       secondary: lastDiaper ? relativeTime(lastDiaper.started_at, locale) : "",
       caption: undefined
     },
@@ -140,10 +140,13 @@ export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, f
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
       <section className="lg:col-start-2 lg:row-start-1">
-        <SectionTitle>{t.ux.summary}</SectionTitle>
-        <div data-testid="feeding-info-grid" className="grid grid-cols-2 gap-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <SectionTitle>{t.ux.summary}</SectionTitle>
+          <time className="text-xs font-medium text-muted-foreground">{now.toLocaleDateString(locale,{weekday:"short",day:"numeric",month:"short"})}</time>
+        </div>
+        <div data-testid="feeding-info-grid" className="day-overview grid grid-cols-2 gap-2.5">
           {prefs.order.filter(key=>!prefs.hidden.includes(key) && cards[key]).map(key=>
-            <div className={prefs.wide.includes(key)?"col-span-2":"min-w-0 [&>div]:h-full"} key={key}>{cards[key]}</div>)}
+            <div data-metric={key} className={prefs.wide.includes(key)?"col-span-2":"min-w-0 [&>div]:h-full"} key={key}>{cards[key]}</div>)}
         </div>
         {dashboard?.reminders.slice(0,2).map(row=><button key={row.id} className="mt-2 block w-full break-words rounded-xl border p-3 text-left text-sm" onClick={()=>onEdit(row)}>
           {t.eventLabels.reminder} · {new Date(String(row.metadata?.due)).toLocaleString(locale)} · {row.value_text}
@@ -236,7 +239,7 @@ function InfoCard({ testId, label, icon: Icon, primary, secondary, elapsed, capt
         <Icon className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
         <div className="@container relative flex-1">
           <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="mt-1 text-sm font-semibold">{elapsed || primary}</p>
+          <p className="mt-1 text-base font-semibold tabular-nums">{elapsed || primary}</p>
           {elapsed ? <p className="mt-1 text-xs text-muted-foreground"><span>{primary}</span>{secondary ? ` · ${secondary}` : ""}</p> : null}
           {caption ? <p className="mt-1 text-xs font-medium text-primary @min-[255px]:absolute @min-[255px]:right-0 @min-[255px]:top-0">{caption}</p> : null}
           {dailyTotal ? <p className="mt-1 text-sm font-semibold text-primary @min-[255px]:absolute @min-[255px]:right-0 @min-[255px]:top-5">{dailyTotal}</p> : null}

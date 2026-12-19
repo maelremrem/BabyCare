@@ -944,3 +944,29 @@ test("Mini settings, restricted writes, replay protection and revocation",()=>wi
   await manage("/"+mini.id,"DELETE")
   assert.equal((await call(key)).status,401)
 }))
+
+test("parent sign-in, enforced authorship, admin boundaries and session revocation",()=>withServer(async base=>{
+  const account={name:"Zoé",password:"example-only-1234"}
+  const json={"Content-Type":"application/json","X-BabyCare-Request":"1"}
+  const create=(body)=>fetch(base+"/api/auth/parents",{method:"POST",headers:json,body:JSON.stringify(body)})
+  assert.equal((await create({...account,password:"tiny"})).status,400)
+  const result=await create(account)
+  assert.equal(result.status,201)
+  const {id}=await result.json()
+  assert.equal((await create({...account,name:"ZOÉ"})).status,409)
+  const login=password=>globalThis.fetch(base+"/api/auth/session",{method:"POST",headers:json,body:JSON.stringify({parent:"zoé",password})})
+  assert.equal((await login("wrong-password")).status,401)
+  const session=await login(account.password)
+  assert.equal(session.status,200)
+  const cookie=session.headers.get("set-cookie").split(";")[0]
+  const call=(path,method="GET",body)=>globalThis.fetch(base+"/api/"+path,{method,headers:{...json,Cookie:cookie,"X-Caregiver":"other","X-Baby-Id":"1"},body:JSON.stringify(body)})
+  assert.equal((await (await call("auth/session")).json()).parent.name,"Zoé")
+  assert.equal((await call("settings")).status,200)
+  for(const [path,method] of [["database","DELETE"],["auth/password","PUT"],["auth/parents","GET"],["journal/keys","POST"],["journal/keys","GET"],["notifications/settings","GET"],["update","POST"],["babies/1","DELETE"]])
+    assert.equal((await call(path,method)).status,403,path)
+  const entry=await call("events","POST",{type:"bottle",value_real:120})
+  assert.equal((await entry.json()).caregiver,"Zoé")
+  assert.equal((await fetch(base+"/api/auth/parents/"+id,{method:"DELETE"})).status,204)
+  assert.equal((await call("settings")).status,401)
+  assert.equal((await login(account.password)).status,401)
+}))

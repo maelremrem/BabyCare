@@ -56,6 +56,7 @@ export function migrateJournal(db) {
 }
 
 export function attachCaregiver(req, res, next) {
+  if(req.parent){req.caregiver=req.parent.name; return next()}
   try {
     req.caregiver =
       decodeURIComponent(req.get("X-Caregiver") || "")

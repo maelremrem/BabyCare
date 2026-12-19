@@ -1,3 +1,4 @@
+import { currentParent } from "@/lib/identity"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { isDemoMode, journal } from "@/lib/api"
@@ -17,7 +18,7 @@ export function useDashboard(id: number, refreshKey: number, prefs: Preferences,
   const [dashboard, setDashboard] = useState<Dashboard>()
   useEffect(() => {
     try {
-      if (prefs.offline && id && !isDemoMode) sessionStorage.setItem("babycare-trusted", String(id))
+      if (!currentParent && prefs.offline && id && !isDemoMode) sessionStorage.setItem("babycare-trusted", String(id))
       else if (id) sessionStorage.removeItem("babycare-trusted")
     } catch {
       /* Offline collection requires storage */

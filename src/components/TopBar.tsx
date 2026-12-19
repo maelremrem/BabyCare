@@ -1,3 +1,4 @@
+import { currentParent } from "@/lib/identity"
 import { Notifications } from "./Notifications"
 import { PasswordSettings } from "./PasswordSettings"
 import { isDemoMode } from "@/lib/api"
@@ -106,7 +107,7 @@ function monthDays(month: Date) {
 export function TopBar({ settings, onBabySelect, onBabyAdd, onBabyDelete, onLanguageChange, onProfileChange, onReset, preventSleepDuringTimer = true, wakeLockVideoFallback = false, onPreventSleepDuringTimerChange, onWakeLockVideoFallbackChange, hasRunningTimer = false }: TopBarProps) {
   const { locale, t } = useI18n()
   const localeTag = getLocaleTag(locale)
-  const now = useClock()
+  const now = useClock(60000)
   const activeBabyColor = settings.babies.find((baby) => baby.id === settings.active_baby_id)?.accent_color || settings.accent_color
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [babyName, setBabyName] = useState(settings.baby_name)
@@ -268,11 +269,11 @@ export function TopBar({ settings, onBabySelect, onBabyAdd, onBabyDelete, onLang
         ) : null}
 
         <p className="ml-auto hidden whitespace-nowrap text-sm text-muted-foreground md:block">{formatLongDate(now, locale)}</p>
-        <time className="hidden whitespace-nowrap font-mono text-sm font-medium tabular-nums sm:block">{formatClock(now, locale)}</time>
+        <LiveClock/>
 
         <Notifications />
 
-        <Dialog open={settingsOpen} onOpenChange={(open) => {
+        {!currentParent && <Dialog open={settingsOpen} onOpenChange={(open) => {
           setSettingsOpen(open)
           if (!open) setCheckedWithoutUpdate(false)
         }}>
@@ -613,7 +614,7 @@ export function TopBar({ settings, onBabySelect, onBabyAdd, onBabyDelete, onLang
               </div>
             </div>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </div>
 
       <UpdateProgressDialog open={appUpdate.progressOpen} status={appUpdate.status} onOpenChange={appUpdate.setProgressOpen} />
@@ -653,4 +654,10 @@ export function TopBar({ settings, onBabySelect, onBabyAdd, onBabyDelete, onLang
       </AlertDialog>
     </header>
   )
+}
+
+function LiveClock(){
+ const {locale}=useI18n()
+ const now=useClock()
+ return <time className="hidden whitespace-nowrap font-mono text-sm font-medium tabular-nums sm:block">{formatClock(now,locale)}</time>
 }
