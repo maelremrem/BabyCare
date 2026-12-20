@@ -24,6 +24,10 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
+## BabyCare 0.12.0
+
+In **History → Daily summary**, select a day and review the completed entries matching the current filters. Copy the text or use the device share sheet where supported. Names and notes are excluded. Review the health information before sharing. Timers count toward the day they started.
+
 ## BabyCare 0.11.0
 
 In **History**, select a caregiver or unsigned entries. Save up to eight filter combinations per baby and account in this browser. The Excel export includes a separate caregiver column. [Filter guide in French](docs/0.11.md).
@@ -374,6 +378,12 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
+
+## BabyCare 0.12.0
+
+Dans **Historique → Bilan quotidien**, choisir une date et vérifier le résumé des saisies terminées correspondant aux filtres actifs. Les durées sont comptées le jour du début du chrono. Les noms et les notes sont exclus. Vérifier les informations de santé avant de partager.
+
+**Partager** ouvre le menu de partage de l’appareil quand le navigateur le permet. Si le navigateur bloque la copie automatique, **Copier le bilan** sélectionne le texte pour une copie manuelle.
 
 ## BabyCare 0.11.0
 

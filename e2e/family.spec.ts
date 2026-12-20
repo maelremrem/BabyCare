@@ -171,6 +171,37 @@ test("save, restore and delete an author filter", async ({ page }) => {
   await expect(favorites).toContainText("(0)")
 })
 
+test("preview filtered daily summary, copy manually and share only on request", async ({ page }) => {
+  const id = await page.evaluate(() => localStorage.getItem("babycare-selected-baby"))
+  for (const [author, amount] of [["Sam", 150], ["Louise", 120]] as const) {
+    const response = await page.request.post("/api/events", {
+      headers: { "X-BabyCare-Request": "1", "X-Baby-Id": id!, "X-Caregiver": author },
+      data: { type: "bottle", value_real: amount, notes: "private detail" }
+    })
+    expect(response.ok()).toBe(true)
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {value: undefined})
+    Object.defineProperty(navigator, "share", {value: async ({text}: ShareData) => {
+      document.body.dataset.shared = text
+    }})
+  })
+  await page.getByRole("tab", { name: "Historique" }).click()
+  await page.getByRole("combobox", { name: "Auteur" }).selectOption({ label: "Sam (1)" })
+  await expect(page.getByRole("region", { name: "Lait consommé sur la période" })).toContainText("150 ml")
+  await page.locator("summary").filter({ hasText: "Bilan quotidien" }).click()
+  const preview = page.getByLabel("Aperçu du bilan")
+  const text = await preview.inputValue()
+  expect(text).toContain("150 ml")
+  expect(text).not.toMatch(/Sam|Louise|private detail|120 ml/)
+  await page.getByRole("button", { name: "Copier le bilan" }).click()
+  expect(await preview.evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe(text.length)
+  expect(await page.locator("body").getAttribute("data-shared")).toBeNull()
+  await page.getByRole("button", { name: "Partager", exact: true }).click()
+  await expect(page.locator("body")).toHaveAttribute("data-shared", text)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
   const parent="Louise-"+info.project.name
   const secret="testing-parent-123"
