@@ -228,11 +228,12 @@ describe("buildHistoryChart", () => {
     expect(result.buckets).toHaveLength(24)
     expect(result.buckets[8].values).toEqual({
       bottle: 210, pump_left: 40, pump_right: 50, breast_left: 2, breast_right: 3,
-      nap: 60, temperature: 37, weight: 4.5, height: 51, diaper: 2, face_care: 1
+      nap: 45, temperature: 37, weight: 4.5, height: 51, diaper: 2, face_care: 1
     })
     expect(result.buckets[0].values).toEqual({
       bottle: 0, pump_left: 0, pump_right: 0, breast_left: 0, breast_right: 0, nap: 0, diaper: 0, face_care: 0
     })
+    expect(result.buckets[9].values.nap).toBe(15)
     expect(result.types).toEqual([...new Set(events.map(item => item.type))])
     expect(events).toEqual(snapshot)
   })
@@ -250,4 +251,13 @@ describe("historyChartUnit", () => {
       expect(historyChartUnit(type as EventType)).toBe(unit)
     }
   })
+})
+
+test("sleep crosses the filter boundary and overlap counts once per hour", () => {
+  const events = [
+    event({ type: "nap", started_at: localTime(2026, 1, 1, 23, 45), ended_at: localTime(2026, 1, 2, 1, 15) }),
+    event({ type: "nap", started_at: localTime(2026, 1, 2, 0, 45), ended_at: localTime(2026, 1, 2, 1, 45) })
+  ]
+  const result = buildHistoryChart(events, ["nap"], "2026-01-02", "2026-01-02")
+  expect(result.buckets.map((b) => b.values.nap).slice(0, 3)).toEqual([60, 45, 0])
 })

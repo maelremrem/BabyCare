@@ -41,7 +41,7 @@ export function validateEvent(input, existing = null, route = "/") {
     if (Object.keys(value).some((key) => !["type", "notes", "metadata"].includes(key))) return { error: "invalid_payload" }
     return { value }
   }
-  if (!existing && (value.ended_at !== undefined || value.duration_seconds !== undefined) && !(value.type === "nap" && value.started_at && value.ended_at && Date.parse(value.ended_at) <= Date.now() && value.duration_seconds === undefined)) return { error: "invalid_payload" }
+  if (!existing && (value.ended_at !== undefined || value.duration_seconds !== undefined) && !(TIMER_TYPES.has(value.type) && value.started_at && value.ended_at && Date.parse(value.ended_at) <= Date.now() && value.duration_seconds === undefined)) return { error: "invalid_payload" }
   const meta = typeof event.metadata === "string" ? JSON.parse(event.metadata) : event.metadata
   if (["medication", "food", "milestone", "handover", "reminder"].includes(event.type) && !event.value_text) return { error: "invalid_payload" }
   if (event.type === "medication" && (typeof meta?.dose !== "string" || !meta.dose.trim())) return { error: "invalid_payload" }

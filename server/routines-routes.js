@@ -1,5 +1,6 @@
+import { submitEvent } from "./journal.js"
 import { DAILY_CARE_TYPES, BATH_ITEMS, nowIso, localDate, sendApiError } from "./constants.js"
-import { activeBabyId, parseEvent } from "./repository.js"
+import { activeBabyId, parseEvent, isValidDateOnly } from "./repository.js"
 
 export function registerRoutinesRoutes(app, db) {
   app.get("/api/routines/daily", (request, response) => {
@@ -25,6 +26,11 @@ export function registerRoutinesRoutes(app, db) {
     }
     const careTypes = selected ?? DAILY_CARE_TYPES
     const insertCare = db.prepare("INSERT OR IGNORE INTO daily_care (baby_id, date, care_type) VALUES (?, ?, ?)")
+    const at = request.body?.started_at
+    const notes = request.body?.notes
+    if (!isValidDateOnly(date) || (notes != null && (typeof notes !== "string" || notes.length > 10000))) return sendApiError(response, 400, "invalid_payload")
+    if (at && (typeof at !== "string" || !Number.isFinite(Date.parse(at)) || Date.parse(at) > Date.now()))
+      return sendApiError(response, 400, "invalid_date")
     const validate = db.transaction(() => {
       DAILY_CARE_TYPES.forEach((type) => insertCare.run(babyId, date, type))
       const incomplete = db.prepare("SELECT COUNT(*) AS count FROM daily_care WHERE baby_id = ? AND date = ? AND completed = 0").get(babyId, date).count
@@ -36,9 +42,9 @@ export function registerRoutinesRoutes(app, db) {
         VALUES (?, ?, 'daily_care', 'completed', ?, ?, ?, ?, ?, ?)
       `).run(
         request.caregiver ?? null, babyId,
-        timestamp,
+        at ? new Date(at).toISOString() : timestamp,
         `${careTypes.length} / ${DAILY_CARE_TYPES.length}`,
-        null,
+        notes?.trim() || null,
         JSON.stringify({ date, care_types: careTypes }),
         timestamp,
         timestamp
@@ -47,8 +53,9 @@ export function registerRoutinesRoutes(app, db) {
         INSERT INTO daily_care_validations (baby_id, date, event_id, validated_at)
         VALUES (?, ?, ?, ?)
         ON CONFLICT(baby_id, date) DO UPDATE SET event_id = excluded.event_id, validated_at = excluded.validated_at
-      `).run(babyId, date, event.lastInsertRowid, timestamp)
-      db.prepare(`
+        WHERE excluded.validated_at >= daily_care_validations.validated_at
+      `).run(babyId, date, event.lastInsertRowid, at ? new Date(at).toISOString() : timestamp)
+      if (!request.get("X-Offline-Replay")) db.prepare(`
         UPDATE daily_care
         SET completed = 0, completed_at = NULL
         WHERE baby_id = ? AND date = ?
@@ -56,6 +63,8 @@ export function registerRoutinesRoutes(app, db) {
       return { eventId: event.lastInsertRowid }
     })
 
+    if (selected && request.get("Idempotency-Key"))
+      return submitEvent(db, request, response, () => ({ lastInsertRowid: validate().eventId }))
     const result = validate()
     if (result.incomplete) {
       return sendApiError(response, 409, "incomplete_daily_care")

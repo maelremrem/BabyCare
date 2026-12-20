@@ -180,6 +180,7 @@ export function installAuth(app, auth, db) {
   app.use("/api", (req, res, next) => {
     const parent = auth.session(req)?.parent
     if (!parent) return next()
+    if (req.get("X-Offline-Replay")) return res.status(403).json({error:"Family session required"})
     const path = req.path.toLowerCase()
     const read = ["GET", "HEAD"].includes(req.method)
     const allowed = read

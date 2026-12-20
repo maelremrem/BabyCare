@@ -1,3 +1,4 @@
+import { sleepSegments } from "./sleepSegments"
 import type { BabyEvent, EventType } from "@/lib/types"
 
 export type HistoryChartUnit = "ml" | "min" | "°C" | "kg" | "cm" | "count"
@@ -72,7 +73,7 @@ function chartSample(event: BabyEvent) {
 export function buildHistoryChart(inputEvents: BabyEvent[], selectedTypes: EventType[], from?: string, to?: string): HistoryChartData {
   const selection = [...new Set(selectedTypes)]
   const empty = (): HistoryChartData => ({ granularity: "hour", buckets: [], types: selection })
-  const samples = inputEvents.map(chartSample).filter(sample => sample !== null)
+  const samples = sleepSegments(inputEvents, from, to).map(chartSample).filter(sample => sample !== null)
   if (!samples.length) return empty()
   const firstTime = samples.reduce((min, sample) => Math.min(min, sample.time), Infinity)
   const lastTime = samples.reduce((max, sample) => Math.max(max, sample.time), -Infinity)
@@ -82,7 +83,16 @@ export function buildHistoryChart(inputEvents: BabyEvent[], selectedTypes: Event
   end.setDate(end.getDate() + 1)
   const inRange = samples.filter(sample => sample.time >= start.getTime() && sample.time < end.getTime())
   if (!inRange.length) return empty()
-  const types = selection.length ? selection : [...new Set(inRange.map(sample => sample.type))]
+  if (calendarDayIndex(end) - calendarDayIndex(start) <= 2 && inRange.some(sample => sample.type === "nap")) {
+    const hourly = sleepSegments(inputEvents.filter(e => e.type === "nap"), from, to, true)
+    for (let i=inRange.length-1;i>=0;i--) if(inRange[i].type==="nap") inRange.splice(i,1)
+    for (const event of hourly) {
+      const sample = chartSample(event)
+      if (sample && sample.time >= +start && sample.time < +end) inRange.push(sample)
+    }
+  }
+  const present = new Set(inRange.map(sample => sample.type))
+  const types = selection.length ? selection : [...new Set(inputEvents.map(event => event.type).filter(type => present.has(type)))]
   const days = calendarDayIndex(end) - calendarDayIndex(start)
   const granularity = days <= 2 ? "hour" : days <= 62 ? "day" : days <= 366 ? "week" : "month"
   const monthCount = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth() + (end.getDate() > 1 ? 1 : 0)

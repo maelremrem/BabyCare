@@ -67,7 +67,9 @@ export function eventFilters(query, babyId) {
   const params = { baby_id: babyId }
 
   if (query.from) {
-    clauses.push("date(started_at, 'localtime') >= date(@from)")
+    clauses.push(query.sleep_overlap === "1"
+      ? "(date(started_at, 'localtime') >= date(@from) OR (type='nap' AND status='completed' AND julianday(ended_at, 'localtime') > julianday(@from)))"
+      : "date(started_at, 'localtime') >= date(@from)")
     params.from = query.from
   }
   if (query.to) {

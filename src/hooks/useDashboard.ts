@@ -19,7 +19,10 @@ export function useDashboard(id: number, refreshKey: number, prefs: Preferences,
   useEffect(() => {
     try {
       if (!currentParent && prefs.offline && id && !isDemoMode) sessionStorage.setItem("babycare-trusted", String(id))
-      else if (id) sessionStorage.removeItem("babycare-trusted")
+      else if (id) {
+        sessionStorage.removeItem("babycare-trusted")
+        sessionStorage.removeItem("babycare-timer")
+      }
     } catch {
       /* Offline collection requires storage */
     }

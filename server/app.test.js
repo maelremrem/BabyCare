@@ -1003,3 +1003,112 @@ test("history scopes caregiver counts, unsigned entries and Excel to the selecte
   assert.ok(profile.ok)
   assert.deepEqual((await events("authors=1")).authors, [])
 }))
+
+test("sleep overlap is opt-in and delayed timer replay preserves the original interval", () =>
+  withServer(async (base) => {
+    const post = (key, body) =>
+      fetch(base + "/api/events", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": key.repeat(32),
+          "X-Offline-Replay": "1"
+        },
+        body: JSON.stringify(body)
+      })
+    const start = new Date(2024, 0, 1, 23, 45).toISOString()
+    const end = new Date(2024, 0, 2, 0, 15).toISOString()
+    const interval = { started_at: start, ended_at: end, type: "nap" }
+    assert.equal((await post("a", interval)).status, 201)
+    assert.equal((await post("a", interval)).status, 200)
+    const url = base + "/api/events?from=2024-01-02&to=2024-01-02"
+    assert.equal((await fetch(url).then((r) => r.json())).total, 0)
+    assert.equal((await fetch(url + "&sleep_overlap=1").then((r) => r.json())).total, 1)
+    assert.equal((await post("b", { ...interval, type: "breast_left" })).status, 409)
+    const feed = await post("c", {
+      type: "breast_left",
+      started_at: end,
+      ended_at: new Date(+new Date(end) + 600000).toISOString()
+    })
+    assert.equal((await feed.json()).duration_seconds, 600)
+  }))
+
+test("offline routine replays once without clearing a newer checklist", () =>
+  withServer(async (base) => {
+    const date = "2024-02-02"
+    const headers = {
+      "Content-Type": "application/json",
+      "Idempotency-Key": "d".repeat(32),
+      "X-Offline-Replay": "1"
+    }
+    const replay = () =>
+      fetch(base + "/api/routines/daily/validate", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          date,
+          started_at: "2024-02-02T10:00:00.000Z",
+          care_types: ["eyes", "nose"],
+          notes: "saved"
+        })
+      })
+    const first = await replay().then((r) => r.json())
+    assert.equal(first.started_at, "2024-02-02T10:00:00.000Z")
+    assert.equal(first.notes, "saved")
+    await fetch(base + "/api/routines/daily/eyes", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ date, completed: true })
+    })
+    assert.equal((await replay().then((r) => r.json())).id, first.id)
+    const care = await fetch(base + "/api/routines/daily?date=" + date).then((r) => r.json())
+    assert.ok(care.find((item) => item.care_type === "eyes").completed)
+  }))
+
+test("offline stop checks the original timer revision and profile", () =>
+  withServer(async (base) => {
+    const stamp = await fetch(base + "/api/settings")
+      .then((r) => r.json())
+      .then((s) => s.profile_stamp)
+    const timer = await fetch(base + "/api/events/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: '{"type":"nap"}'
+    }).then((r) => r.json())
+    const stop = (expected) =>
+      fetch(base + "/api/events/" + timer.id + "/stop", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Profile-Stamp": stamp,
+          "If-Unmodified-Since-Event": expected,
+          "X-Offline-Stop": timer.started_at
+        },
+        body: "{}"
+      })
+    assert.equal((await stop("old")).status, 409)
+    assert.equal((await stop(timer.updated_at).then((r) => r.json())).ended_at, timer.started_at)
+    assert.equal((await stop(timer.updated_at)).status, 409)
+  }))
+
+test("cross-device duplicate remains blocked after a long outage until explicitly confirmed", () =>
+  withServer(async (base, db) => {
+    const send = (device, confirmed = false) =>
+      fetch(base + "/api/events", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": device.repeat(32),
+          "X-BabyCare-Device": device.repeat(32),
+          "X-Offline-Replay": "1",
+          "X-Confirm-Duplicate": confirmed ? "1" : "0"
+        },
+        body: JSON.stringify({ type: "bottle", value_real: 120, started_at: "2025-01-01T10:00:00.000Z" })
+      })
+    assert.equal((await send("a")).status, 201)
+    db.prepare("UPDATE submissions SET submitted_at=?").run(Date.now() - 86400000)
+    assert.equal((await send("b")).status, 409)
+    assert.equal((await send("b", true)).status, 201)
+    assert.equal((await send("b", true)).status, 200)
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM events").get().n, 2)
+  }))

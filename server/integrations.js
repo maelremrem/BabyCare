@@ -59,7 +59,7 @@ export function registerKeyManagement(app, db, service) {
       .map(parseEvent)
     res.json({ ...overview(db, req.babyId), reminders })
   })
-  app.get("/api/journal/window", (req, res) => res.json(readWindow(db, req.babyId, 181)))
+  app.get("/api/journal/window", (req, res) => res.json(readWindow(db, req.babyId, 193)))
   app.get("/api/journal/diagnostics", (req, res) =>
     res.json({
       version: service.currentVersion,

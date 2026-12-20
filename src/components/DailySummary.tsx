@@ -7,7 +7,17 @@ import { completedDays, dailySummary, summaryDate } from "@/lib/dailySummary"
 import { useI18n } from "@/lib/i18n"
 import type { BabyEvent } from "@/lib/types"
 
-export function DailySummary({ events, filtered }: { events: BabyEvent[]; filtered: boolean }) {
+export function DailySummary({
+  events,
+  filtered,
+  from,
+  to
+}: {
+  events: BabyEvent[]
+  filtered: boolean
+  from?: string
+  to?: string
+}) {
   const {
     locale,
     t: { history: labels }
@@ -15,7 +25,10 @@ export function DailySummary({ events, filtered }: { events: BabyEvent[]; filter
   const [selected, setSelected] = useState("")
   const [expanded, setExpanded] = useState(false)
   const preview = useRef<HTMLTextAreaElement>(null)
-  const groups = useMemo(() => (expanded ? completedDays(events) : {}), [events, expanded])
+  const groups = useMemo(
+    () => (expanded ? completedDays(events, from, to) : {}),
+    [events, expanded, from, to]
+  )
   const days = Object.keys(groups).sort().reverse()
   const day = groups[selected] ? selected : days[0]
   const text = day ? dailySummary(day, groups[day], locale, filtered) : ""

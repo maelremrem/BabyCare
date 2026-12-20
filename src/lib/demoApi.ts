@@ -286,7 +286,8 @@ function matchesFilters(event: BabyEvent, params: URLSearchParams) {
   const to = params.get("to")
   const type = params.get("type")
   const search = params.get("search")?.toLowerCase()
-  if (from && started < from) return false
+  if (from && started < from && !(params.get("sleep_overlap") === "1" && event.type === "nap" &&
+    event.status === "completed" && event.ended_at && Date.parse(event.ended_at) > +new Date(from + "T00:00:00"))) return false
   if (to && started > to) return false
   if (params.has("types")) {
     const types = new Set(params.get("types")!.split(",").map((type) => type.trim()).filter(Boolean))

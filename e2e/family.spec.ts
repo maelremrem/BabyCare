@@ -202,6 +202,86 @@ test("preview filtered daily summary, copy manually and share only on request", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+test("offline reload keeps a conflicting tooth separate from measurements and local timers", async ({
+  page,
+  context
+}) => {
+  const id = await page.evaluate(() => localStorage.getItem("babycare-selected-baby"))
+  const headers = { "X-BabyCare-Request": "1", "X-Baby-Id": id! }
+  expect(
+    (await page.request.post("/api/events", { headers, data: { type: "tooth", value_text: "51" } })).ok()
+  ).toBe(true)
+  await page.getByRole("tab", { name: "Famille" }).click()
+  await page.getByRole("button", { name: "Réglages", exact: true }).click()
+  await page.getByLabel(/Appareil de confiance/).check()
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  await page.reload()
+  await page.getByText("Toutes les saisies", { exact: true }).click()
+  const select = page.getByLabel("Type de saisie")
+  const submit = page.getByRole("button", { name: "Enregistrer hors ligne" })
+  await select.selectOption("tooth")
+  await page.locator('input[name="text"]').fill("51")
+  await submit.click()
+  await expect(page.getByText(/En attente sur cet appareil/)).toBeVisible()
+  await select.selectOption("temperature")
+  await page.locator('input[name="amount"]').fill("37.2")
+  await submit.click()
+  await expect(page.locator('input[name="amount"]')).toHaveValue("")
+  await select.selectOption("breast_left")
+  await page.getByLabel("Démarrer un chrono local").check()
+  await submit.click()
+  await page.getByRole("button", { name: "Arrêter le chrono local" }).click()
+  await expect(page.getByRole("button", { name: "Arrêter le chrono local" })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await context.setOffline(false)
+  await expect(page.getByText(/Doublon possible/)).toBeVisible()
+  const list = async () => await (await page.request.get("/api/events", { headers })).json()
+  await expect.poll(async () => (await list()).total).toBe(3)
+  expect((await list()).events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ type: "temperature", value_real: 37.2 }),
+      expect.objectContaining({ type: "breast_left", status: "completed" })
+    ])
+  )
+  page.once("dialog", (dialog) => dialog.accept())
+  await page.getByRole("button", { name: "Retirer", exact: true }).click()
+  await expect(page.getByText(/Doublon possible/)).toHaveCount(0)
+})
+
+test("stop a server timer after an offline reload and compare weeks", async ({ page, context }) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  const id = await page.evaluate(() => localStorage.getItem("babycare-selected-baby"))
+  const headers = { "X-BabyCare-Request": "1", "X-Baby-Id": id! }
+  await page.getByRole("tab", { name: "Famille" }).click()
+  await button("Réglages").click()
+  await page.getByLabel(/Appareil de confiance/).check()
+  await page.getByRole("tab").first().click()
+  await button("Nuit").click()
+  await expect(button("Réveil")).toBeVisible()
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  await page.reload()
+  const stop = page.getByRole("button", { name: /Arrêter le chrono en cours/ })
+  await stop.click()
+  await expect(stop).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(page.getByRole("tab", { name: "Famille" })).toBeVisible()
+  await expect
+    .poll(async () => (await (await page.request.get("/api/events", { headers })).json()).events[0].status)
+    .toBe("completed")
+  await page.getByRole("tab", { name: "Famille" }).click()
+  await button("Tendances").click()
+  await button("Semaine").click()
+  await expect(button("Semaine")).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText("Médiane (ml)")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
   const parent="Louise-"+info.project.name
   const secret="testing-parent-123"

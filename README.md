@@ -24,9 +24,13 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
+## BabyCare 0.14.0
+
+**Family → Trends** compares the selected day or seven days with the previous period. Completed sleep is split at local midnight and overlaps count once. Trusted family devices can queue all new journal entries during a network outage. Pending entries are stored unencrypted on the device. Check conflicts against history after reconnecting. [Offline and comparison guide in French](docs/0.14.md).
+
 ## BabyCare 0.12.0
 
-In **History → Daily summary**, select a day and review the completed entries matching the current filters. Copy the text or use the device share sheet where supported. Names and notes are excluded. Review the health information before sharing. Timers count toward the day they started.
+In **History → Daily summary**, select a day and review the completed entries matching the current filters. Copy the text or use the device share sheet where supported. Names and notes are excluded. Review the health information before sharing.
 
 ## BabyCare 0.11.0
 
@@ -379,9 +383,13 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
 
+## BabyCare 0.14.0
+
+Dans **Famille → Tendances**, comparer une journée ou sept jours à la période précédente. Les appareils de confiance peuvent enregistrer toutes les nouvelles saisies du journal hors ligne. Les données en attente sont stockées en clair sur l’appareil. [Comparaisons, chronos et résolution des conflits](docs/0.14.md).
+
 ## BabyCare 0.12.0
 
-Dans **Historique → Bilan quotidien**, choisir une date et vérifier le résumé des saisies terminées correspondant aux filtres actifs. Les durées sont comptées le jour du début du chrono. Les noms et les notes sont exclus. Vérifier les informations de santé avant de partager.
+Dans **Historique → Bilan quotidien**, choisir une date et vérifier le résumé des saisies terminées correspondant aux filtres actifs. Les noms et les notes sont exclus. Vérifier les informations de santé avant de partager.
 
 **Partager** ouvre le menu de partage de l’appareil quand le navigateur le permet. Si le navigateur bloque la copie automatique, **Copier le bilan** sélectionne le texte pour une copie manuelle.
 

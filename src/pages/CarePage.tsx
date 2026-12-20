@@ -112,7 +112,7 @@ export function CarePage({ babyId, care, onChanged, onValidated }: CarePageProps
       const added = await api.validateDailyCare(types)
       setSelected([])
       showSaved(added,t.care.validated,locale==="fr",onChanged)
-      try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
+      if (!added.queued) try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
       onValidated?.()
     } catch (error) {
       setError(localizedErrorMessage(error, t, t.care.validationImpossible))
@@ -130,7 +130,7 @@ export function CarePage({ babyId, care, onChanged, onValidated }: CarePageProps
     try {
       const added = await api.createEvent({ type: "bath" })
       showSaved(added,t.care.bathRecorded,locale==="fr",onChanged)
-      try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
+      if (!added.queued) try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
       onValidated?.()
     } catch (error) {
       setError(localizedErrorMessage(error, t, t.common.actionImpossible))
