@@ -1,0 +1,36 @@
+name: babycare-quick
+services:
+  babycare:
+    image: ghcr.io/maelremrem/babycare:latest
+    restart: unless-stopped
+    read_only: true
+    ports:
+      - "${BABYCARE_BIND:-127.0.0.1}:${BABYCARE_PORT:-3000}:3000"
+    environment:
+      TZ: ${BABYCARE_TZ:-Europe/Paris}
+      DATABASE_PATH: /data/babycare.db
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        node -e '
+          const fs = require("node:fs")
+          const file = "/data/.auth-password"
+          if (!fs.existsSync(file)) {
+            const secret = require("node:crypto").randomBytes(18).toString("base64url")
+            fs.writeFileSync(file, secret + "\n", {flag:"wx",mode:0o600})
+          }
+          if (fs.readFileSync(file,"utf8").trim().length < 6) throw Error("Invalid password file")
+        '
+        exec node server/app.js
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  data:

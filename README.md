@@ -22,7 +22,7 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 - access: no user account in the MVP.
 
 > [!IMPORTANT]
-> BabyCare requires a family password. On first startup, a password is generated beside the database in `.auth-password` (readable only by the service user). See [authentication, backups and upgrades](docs/operations.md). Use HTTPS when accessing it beyond a trusted local network.
+> [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
 ## BabyCare 0.9.0
 
@@ -273,7 +273,7 @@ The official image runs both browser builds behind Express. Use the provided Com
 ```bash
 mkdir babycare && cd babycare
 curl -O https://raw.githubusercontent.com/maelremrem/BabyCare/main/compose.yml
-docker compose up -d
+docker compose -f compose.yml up -d
 ```
 
 Open `http://SERVER_IP:3000`. Storage is deliberately split:
@@ -282,7 +282,7 @@ Open `http://SERVER_IP:3000`. Storage is deliberately split:
 - `babycare-update` is mounted only at `/update` and contains transient requests, progress and rollback metadata;
 - application code and dependencies remain immutable inside the image.
 
-The updater sidecar is the only container with `/var/run/docker.sock`. Anyone able to control that container effectively controls Docker, so keep the Compose stack and host restricted to trusted administrators. A manual update remains possible with `docker compose pull && docker compose up -d`.
+The updater sidecar is the only container with `/var/run/docker.sock`. Anyone able to control that container effectively controls Docker, so keep the Compose stack and host restricted to trusted administrators. A manual update remains possible with `docker compose -f compose.yml pull && docker compose -f compose.yml up -d`.
 
 The image can also be built locally with `docker build -t babycare:local .`.
 
@@ -365,7 +365,7 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 - accès : sans compte utilisateur dans le MVP.
 
 > [!IMPORTANT]
-> BabyCare demande un mot de passe familial. Au premier démarrage, un mot de passe est généré à côté de la base dans `.auth-password` (lisible uniquement par le compte du service). Consultez le [guide de connexion, sauvegarde et mise à niveau](docs/operations.md). Utilisez HTTPS pour tout accès au-delà du réseau local de confiance.
+> Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
 
 ## BabyCare 0.9.0
 
@@ -605,7 +605,7 @@ Pour mettre à jour ou réparer une installation, relancez la même commande d�
 ```bash
 mkdir babycare && cd babycare
 curl -O https://raw.githubusercontent.com/maelremrem/BabyCare/main/compose.yml
-docker compose up -d
+docker compose -f compose.yml up -d
 ```
 
 La base est conservée dans le volume `babycare-data`, les états du mécanisme de mise à jour dans `babycare-update`, et tout le code reste dans l’image immuable. Le sidecar `babycare-updater` est seul à recevoir le socket Docker afin d’effectuer les mises à jour et rollbacks demandés depuis l’interface.
