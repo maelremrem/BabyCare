@@ -970,3 +970,36 @@ test("parent sign-in, enforced authorship, admin boundaries and session revocati
   assert.equal((await call("settings")).status,401)
   assert.equal((await login(account.password)).status,401)
 }))
+
+test("history scopes caregiver counts, unsigned entries and Excel to the selected baby", () => withServer(async base => {
+  for (const [index, name] of ["Ana", "Anaïs", "", "Ana"].entries()) {
+    const response = await fetch(base + "/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Caregiver": encodeURIComponent(name) },
+      body: JSON.stringify({ type: "bottle", value_real: 110 + index * 10 })
+    })
+    assert.ok(response.ok)
+  }
+  const events = query => fetch(base + "/api/events?" + query).then(response => response.json())
+  const page = await events("authors=1&caregiver=Ana&limit=1&type=bottle")
+  assert.equal(page.total, 2)
+  assert.equal(page.events.length, 1)
+  assert.deepEqual(page.authors, [{ name: "Ana", count: 2 }, { name: "", count: 1 }, { name: "Anaïs", count: 1 }])
+  assert.equal((await events("caregiver=")).total, 1)
+  assert.equal((await events("search=Ana")).total, 3)
+  assert.deepEqual((await events("authors=1&type=diaper")).authors, [])
+  const response = await fetch(base + "/api/export/xlsx?locale=en&caregiver=Ana")
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(Buffer.from(await response.arrayBuffer()))
+  const sheet = workbook.worksheets[0]
+  assert.equal(sheet.rowCount, 3)
+  assert.equal(sheet.getCell("I1").value, "Caregiver")
+  assert.equal(sheet.getCell("I2").value, "Ana")
+  assert.equal(sheet.getCell("I3").value, "Ana")
+  const profile = await fetch(base + "/api/babies", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ baby_name: "Lou", feeding_type: "bottle" })
+  })
+  assert.ok(profile.ok)
+  assert.deepEqual((await events("authors=1")).authors, [])
+}))

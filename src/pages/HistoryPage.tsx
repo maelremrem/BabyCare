@@ -1,3 +1,5 @@
+import { HistoryPresets } from "@/components/HistoryPresets"
+import { currentParent } from "@/lib/identity"
 import { fetchAllEvents } from "@/lib/eventPages"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ChartNoAxesCombined, ChevronDown, Clock3, Download, Milk, Search, Thermometer, Utensils } from "lucide-react"
@@ -73,6 +75,9 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
   const [customFrom, setCustomFrom] = useState(() => isoDate(new Date()))
   const [customTo, setCustomTo] = useState(() => isoDate(new Date()))
   const [selectedTypes, setSelectedTypes] = useState<EventType[]>([])
+  const storageKey = `bc.history.${isDemoMode ? "demo" : "local"}.${babyId}.${currentParent?.id ?? "family"}`
+  const [authors, setAuthors] = useState<{ name: string; count: number }[]>([])
+  const [caregiver, setCaregiver] = useState("all")
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
   const [statisticsEvents, setStatisticsEvents] = useState<BabyEvent[]>([])
@@ -90,9 +95,10 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
     if (babyId) next.set("baby_id", String(babyId))
     if (selectedTypes.length === 1) next.set("type", selectedTypes[0])
     if (selectedTypes.length > 1) next.set("types", selectedTypes.join(","))
+    if (caregiver !== "all") next.set("caregiver", caregiver.slice(5))
     if (search.trim()) next.set("search", search.trim())
     return next
-  }, [period, customFrom, customTo, selectedTypes, search, babyId])
+  }, [period, customFrom, customTo, selectedTypes, search, babyId, caregiver])
 
   const load = useCallback(async () => {
     const current = ++generation.current
@@ -104,8 +110,11 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
     moreBusy.current = false
     if (rangeError) { setLoading(false); return }
     try {
-      const result = await api.events(params)
+      const query = new URLSearchParams(params)
+      query.set("authors", "1")
+      const result = await api.events(query)
       if (current !== generation.current) return
+      setAuthors(result.authors ?? [])
       setEvents(result.events)
       setTotal(result.total)
     } catch (error) {
@@ -198,9 +207,10 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
 
   const exportDemoCsv = async () => {
     const allEvents = await fetchAllEvents(exportParams)
-    const header = ["started_at", "type", "value_real", "value_text", "notes"]
+    const header = ["started_at", "type", "value_real", "value_text", "notes", "caregiver"]
     const rows = allEvents.map((event) => header.map((key) => {
-      const value = String(event[key as keyof BabyEvent] ?? "")
+      const raw = String(event[key as keyof BabyEvent] ?? "")
+      const value = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw
       return `"${value.split("\"").join("\"\"")}"`
     }).join(","))
     const blob = new Blob([[header.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" })
@@ -280,11 +290,39 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input aria-label={t.history.searchPlaceholder} className="h-12 pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.history.searchPlaceholder} />
           </div>
+          <select aria-label={t.history.author} value={caregiver} onChange={event => setCaregiver(event.target.value)}
+            className="h-12 w-full min-w-0 rounded-lg border bg-background px-3 text-sm md:col-span-2">
+            <option value="all">{t.history.allAuthors}</option>
+            {authors.map(({ name, count }) => (
+              <option key={name} value={"name:" + name}>{name || t.history.unsigned} ({count})</option>
+            ))}
+            {caregiver !== "all" && !authors.some(item => "name:" + item.name === caregiver) && (
+              <option value={caregiver}>{caregiver.slice(5) || t.history.unsigned} (0)</option>
+            )}
+          </select>
+          <Button className="h-12" variant="outline" onClick={() => {
+            setPeriod("today")
+            setSelectedTypes([])
+            setSearch("")
+            setCaregiver("all")
+            setCustomFrom(isoDate(new Date()))
+            setCustomTo(isoDate(new Date()))
+          }}>{t.history.resetFilters}</Button>
           {period === "custom" ? <div className="grid grid-cols-2 gap-3 md:col-span-3">
             <label className="space-y-1 text-sm"><span>{t.history.fromDate}</span><Input type="date" className="h-12" value={customFrom} max={customTo || undefined} aria-invalid={Boolean(rangeError)} onChange={(event) => setCustomFrom(event.target.value)} /></label>
             <label className="space-y-1 text-sm"><span>{t.history.toDate}</span><Input type="date" className="h-12" value={customTo} min={customFrom || undefined} aria-invalid={Boolean(rangeError)} onChange={(event) => setCustomTo(event.target.value)} /></label>
           </div> : null}
           {rangeError ? <p role="alert" className="text-sm text-destructive md:col-span-3">{rangeError}</p> : null}
+          <HistoryPresets key={storageKey} storageKey={storageKey} invalid={Boolean(rangeError)}
+            filters={{ period, customFrom, customTo, selectedTypes, search, caregiver }}
+            onApply={item => {
+              setPeriod(item.period)
+              setCustomFrom(item.customFrom)
+              setCustomTo(item.customTo)
+              setSelectedTypes(item.selectedTypes)
+              setSearch(item.search)
+              setCaregiver(item.caregiver)
+            }} />
           <p className="text-xs text-muted-foreground md:col-span-3">{t.history.sharedFilters}</p>
         </CardContent>
       </Card>

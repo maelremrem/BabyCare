@@ -112,6 +112,7 @@ export const EXPORT_MESSAGES = {
       type: "Type",
       value: "Valeur",
       detail: "Détail",
+      caregiver: "Auteur",
       notes: "Observation"
     },
     eventLabels: {
@@ -200,6 +201,7 @@ export const EXPORT_MESSAGES = {
       type: "Type",
       value: "Value",
       detail: "Detail",
+      caregiver: "Caregiver",
       notes: "Observation"
     },
     eventLabels: {

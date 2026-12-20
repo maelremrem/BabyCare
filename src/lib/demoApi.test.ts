@@ -102,3 +102,14 @@ test("keeps the demo journal and timers independent for each profile",async()=>{
   await demoApi.selectBaby(second.active_baby_id)
   expect((await demoApi.running())[0].metadata?.sleep_kind).toBe("night")
 })
+
+test("demo returns author counts before filtering and pagination", async () => {
+  const { demoApi } = await import("./demoApi")
+  const page = await demoApi.events(new URLSearchParams({ authors: "1", caregiver: "Unknown", limit: "1" }))
+  expect(page.total).toBe(0)
+  expect(page.authors?.length).toBeGreaterThan(0)
+  const { name, count } = page.authors![0]
+  const selected = await demoApi.events(new URLSearchParams({ caregiver: name, limit: "1" }))
+  expect(selected.total).toBe(count)
+  expect(selected.events[0].caregiver ?? "").toBe(name)
+})

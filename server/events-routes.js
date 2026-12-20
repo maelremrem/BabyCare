@@ -38,7 +38,18 @@ export function registerEventsRoutes(app, db) {
       LIMIT @limit OFFSET @offset
     `).all({ ...params, limit, offset }).map(parseEvent)
     const total = db.prepare(`SELECT COUNT(*) AS count FROM events ${where}`).get(params).count
-    response.json({ events: rows, total, limit, offset })
+    let authors
+    if (request.query.authors === "1") {
+      const filters = { ...request.query }
+      delete filters.caregiver
+      const scope = eventFilters(filters, activeBabyId(request))
+      authors = db.prepare(`
+        SELECT coalesce(caregiver, '') AS name, count(*) AS count FROM events
+        ${scope.where}
+        GROUP BY coalesce(caregiver, '') ORDER BY count DESC, name COLLATE NOCASE
+      `).all(scope.params)
+    }
+    response.json({ events: rows, total, limit, offset, authors })
   })
 
   app.get("/api/events/running", (request, response) => {
