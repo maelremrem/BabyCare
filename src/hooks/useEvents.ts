@@ -11,7 +11,8 @@ export function useEvents() {
 
   const refresh = useCallback(async () => {
     const current = ++generation.current
-    const [history, active] = await Promise.all([api.events(), api.running()])
+    const history = await api.events(new URLSearchParams({ running: "1" }))
+    const active = history.running ?? await api.running()
     if (current !== generation.current) return
     const cutoff = dateKey(new Date(Date.now()-86400000).toISOString())
     const rows = [...history.events]

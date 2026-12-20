@@ -44,3 +44,18 @@ test("restores the verified NAS replica into a fresh database",async()=>{
     try {assert.equal(copy.prepare("SELECT name FROM babies").get().name,"Test")}finally{copy.close()}
   } finally {db.close();fs.rmSync(root,{recursive:true,force:true})}
 })
+
+test("scheduled backups check the previous retained copy for corruption",async()=>{
+  const {scheduledBackup,backupStatus}=await import("./backups.js")
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"babycare-verify-"))
+  const db=createDatabase(path.join(root,"test.db"))
+  try{
+    const first=await backupDatabase(db)
+    fs.writeFileSync(first,"corrupt")
+    await assert.rejects(scheduledBackup(db,null))
+    assert.equal(backupStatus.error,true)
+    const files=fs.readdirSync(path.dirname(first))
+    assert.equal(files.length,2)
+    verifyBackup(path.join(path.dirname(first),files.find(name=>name!==path.basename(first))))
+  }finally{db.close();fs.rmSync(root,{recursive:true,force:true})}
+})
