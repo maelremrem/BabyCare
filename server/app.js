@@ -1,3 +1,4 @@
+import { registerMaintenance } from "./maintenance.js"
 import { registerDisplay } from "./display.js"
 import { attachCaregiver, registerJournal } from "./journal.js"
 import { registerIntegrations, registerKeyManagement } from "./integrations.js"
@@ -86,7 +87,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   })
 
   app.use((request, response, next) => {
-    if (request.method !== "GET" && request.path.startsWith("/api/")) {
+    if (request.method !== "GET" && request.path.startsWith("/api/") && !["/api/maintenance/backup", "/api/journal/display"].includes(request.path)) {
       response.on("finish", () => {
         if (response.statusCode >= 200 && response.statusCode < 300) broadcastChange()
       })
@@ -147,6 +148,8 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
 
   registerProfileRoutes(app,db)
   registerDisplay(app,db)
+  const logError = registerMaintenance(app,db,auth)
+  app.locals.logError = logError
 
   app.delete("/api/database", async (request, response) => {
     await backupDatabase(db)
@@ -184,6 +187,12 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   const modernDistPath = path.join(projectRoot, "dist-modern")
   const ios15DistPath = path.join(projectRoot, "dist-ios15")
   const fallbackDistPath = path.join(projectRoot, "dist")
+  const staticHandlers = new Map([modernDistPath, ios15DistPath, fallbackDistPath].map(dir => [
+    dir, express.static(dir, {setHeaders(res, file) {
+      const hashed = /-[a-zA-Z0-9_-]{8,}\.(js|css|woff2)$/.test(path.basename(file))
+      res.setHeader("Cache-Control", hashed ? "public, max-age=31536000, immutable" : "no-cache")
+    }})
+  ]))
   app.use((request, response, next) => {
     if (request.path.startsWith("/api/")) return next()
 
@@ -195,7 +204,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
         : fallbackDistPath
 
     response.setHeader("Vary", "User-Agent")
-    return express.static(selectedPath)(request, response, next)
+    return staticHandlers.get(selectedPath)(request, response, next)
   })
   app.use((request, response, next) => {
     if (request.method === "GET" && !request.path.startsWith("/api/")) {
@@ -205,7 +214,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
           ? modernDistPath
           : fallbackDistPath
       const indexPath = path.join(selectedPath, "index.html")
-      if (fs.existsSync(indexPath)) return response.sendFile(indexPath)
+      if (fs.existsSync(indexPath)) return response.set("Cache-Control","no-cache").sendFile(indexPath)
     }
     next()
   })
@@ -213,6 +222,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   app.use((error, _request, response, _next) => {
     if (error.type === "entity.parse.failed") return sendApiError(response, 400, "invalid_payload")
     if (error.type === "entity.too.large") return sendApiError(response, 413, "invalid_payload")
+    logError(error.code?.startsWith?.("SQLITE_") ? "database_error" : "internal_error")
     console.error(error)
     sendApiError(response, 500, "internal_error")
   })
@@ -226,16 +236,21 @@ if (isMainModule) {
   await backupExistingDatabase(databasePath)
   const db = createDatabase(databasePath)
   cleanupTemporaryData(db)
-  if (process.env.BABYCARE_REPLICA_DIR) scheduledBackup(db).catch(() => console.warn("Backup replication failed"))
+  const app = createApp({ db })
+  const runBackup = () => scheduledBackup(db).catch(() => {
+    app.locals.logError("backup_failed")
+    console.warn("Backup verification or replication failed")
+  })
+  if (process.env.BABYCARE_REPLICA_DIR) runBackup()
   const backupTimer = setInterval(() => {
-    scheduledBackup(db).catch((error) => console.error("Échec de la sauvegarde automatique", error))
+    runBackup()
   }, 24 * 60 * 60 * 1000)
   backupTimer.unref()
   const cleanupTimer = setInterval(() => cleanupTemporaryData(db), 24 * 60 * 60 * 1000)
   cleanupTimer.unref()
 
   const port = Number(process.env.PORT) || 3000
-  const server = createApp({ db }).listen(port, "0.0.0.0", () => {
+  const server = app.listen(port, "0.0.0.0", () => {
     console.log(`BabyCare API disponible sur http://localhost:${port}`)
   })
   server.on("error", (error) => {

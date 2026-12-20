@@ -24,6 +24,10 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
+## BabyCare 0.19.0
+
+The 0.18 and 0.19 changes ship together. Faster history browsing and smaller pages for iOS 15. Use **Family → Settings → Diagnostics → Backups and errors** with a protected family login. Restoring replaces tracking data for all babies. [Maintenance guide in French](docs/0.19.md).
+
 ## BabyCare 0.17.0
 
 In **Family → Settings**, choose a display profile, customize cards and shortcuts, or override night mode for one hour. Optional sync shares layout, favorite volumes and night schedules per baby and account. The display profile stays local. [Guide in French](docs/0.17.md).
@@ -390,6 +394,10 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
+
+## BabyCare 0.19.0
+
+Les lots 0.18 et 0.19 sont réunis. L’historique est optimisé pour iOS 15. Avec un accès familial protégé, ouvre **Famille → Réglages → Diagnostic → Sauvegardes et erreurs**. Une restauration remplace les données de suivi de tous les bébés. [Guide de maintenance](docs/0.19.md).
 
 ## BabyCare 0.17.0
 

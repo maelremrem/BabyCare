@@ -63,6 +63,12 @@ export function createAuth({
   }
   return {
     session,
+    confirmFamily(request,response) {
+      if (!allowAttempt(response)) return false
+      if (matches(request.body?.password)) return true
+      response.status(403).json({ code: "invalid_password" })
+      return false
+    },
     revokeParents(id) {
       for (const [token, entry] of sessions)
         if (entry.parent && (!id || entry.parent.id === id)) sessions.delete(token)

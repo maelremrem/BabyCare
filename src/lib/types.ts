@@ -159,6 +159,7 @@ export interface VersionInfo {
 }
 
 export interface EventList {
+  running?: BabyEvent[]
   authors?: { name: string; count: number }[]
   events: BabyEvent[]
   total: number

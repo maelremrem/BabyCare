@@ -1,9 +1,10 @@
+import { HistoryStatistics } from "@/components/HistoryStatistics"
 import { DailySummary } from "@/components/DailySummary"
 import { HistoryPresets } from "@/components/HistoryPresets"
 import { currentParent } from "@/lib/identity"
 import { fetchAllEvents } from "@/lib/eventPages"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { ChartNoAxesCombined, ChevronDown, Clock3, Download, Milk, Search, Thermometer, Utensils } from "lucide-react"
+import { ChartNoAxesCombined, ChevronDown, Download, Milk, Search } from "lucide-react"
 import { toast } from "sonner"
 import { EventRow } from "@/components/EventRow"
 import { ContentLoading } from "@/components/ContentLoading"
@@ -15,11 +16,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { api, isDemoMode } from "@/lib/api"
-import { dayHeading, formatDuration, groupEventsByDay } from "@/lib/dates"
+import { dayHeading, groupEventsByDay } from "@/lib/dates"
 import { calculateHistoryStatistics } from "@/lib/historyStatistics"
 import { buildHistoryChart, historyChartUnit } from "@/lib/historyChart"
 import { interpolate, localizedErrorMessage, useI18n } from "@/lib/i18n"
-import { EVENT_LABELS, hasBottleFeeding, hasBreastFeeding, type BabyEvent, type EventType, type FeedingType } from "@/lib/types"
+import { EVENT_LABELS, type BabyEvent, type EventType, type FeedingType } from "@/lib/types"
 
 interface HistoryPageProps {
   babyId?: number
@@ -58,16 +59,13 @@ function periodParams(period: string, customFrom: string, customTo: string) {
   return params
 }
 
-function percentage(count: number, total: number) {
-  return total ? Math.round((count / total) * 100) : 0
-}
-
 export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit }: HistoryPageProps) {
   const generation = useRef(0)
   const chartId = useId()
   const { locale, t } = useI18n()
   const [events, setEvents] = useState<BabyEvent[]>([])
   const moreBusy = useRef(false)
+  const pending = useRef<AbortController | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadError, setLoadError] = useState("")
   const [total, setTotal] = useState(0)
@@ -92,7 +90,8 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
 
   const params = useMemo(() => {
     const next = periodParams(period, customFrom, customTo)
-    next.set("limit", "100")
+    const olderWebKit = /OS 15[_\d]* like Mac OS X|Version\/15\..*Safari/.test(navigator.userAgent)
+    next.set("limit", olderWebKit ? "30" : "100")
     if (babyId) next.set("baby_id", String(babyId))
     if (selectedTypes.length === 1) next.set("type", selectedTypes[0])
     if (selectedTypes.length > 1) next.set("types", selectedTypes.join(","))
@@ -102,6 +101,9 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
   }, [period, customFrom, customTo, selectedTypes, search, babyId, caregiver])
 
   const load = useCallback(async () => {
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
     const current = ++generation.current
     setLoading(true)
     setEvents([])
@@ -113,7 +115,7 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
     try {
       const query = new URLSearchParams(params)
       query.set("authors", "1")
-      const result = await api.events(query)
+      const result = await api.events(query, controller.signal)
       if (current !== generation.current) return
       setAuthors(result.authors ?? [])
       setEvents(result.events)
@@ -134,9 +136,12 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
     const next = new URLSearchParams(params)
     next.set("offset", String(events.length))
     try {
-      const result = await api.events(next)
+      const result = await api.events(next, pending.current?.signal)
       if (current !== generation.current) return
-      setEvents(previous => [...previous, ...result.events.filter(event => !previous.some(item => item.id === event.id))])
+      setEvents(previous => {
+        const ids = new Set(previous.map(event => event.id))
+        return [...previous, ...result.events.filter(event => !ids.has(event.id))]
+      })
       setTotal(result.total)
     } catch (error) {
       if (current === generation.current) setLoadError(localizedErrorMessage(error, t, t.history.unavailable))
@@ -147,7 +152,7 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
 
   useEffect(() => {
     const timer = window.setTimeout(load, search ? 250 : 0)
-    return () => { window.clearTimeout(timer); generation.current += 1 }
+    return () => { window.clearTimeout(timer); pending.current?.abort(); generation.current += 1 }
   }, [load, search, refreshKey])
 
   useEffect(() => {
@@ -159,7 +164,8 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
     if (rangeError) { setStatisticsLoading(false); return }
     const statsParams = new URLSearchParams(params)
     statsParams.set("sleep_overlap", "1")
-    fetchAllEvents(statsParams, controller.signal)
+    const timer = window.setTimeout(() => {
+      fetchAllEvents(statsParams, controller.signal)
       .then((filteredEvents) => {
         if (active) setStatisticsEvents(filteredEvents)
       })
@@ -169,40 +175,15 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
       .finally(() => {
         if (active) setStatisticsLoading(false)
       })
-    return () => { active = false; controller.abort() }
-  }, [params, rangeError, refreshKey, statisticsRetry, t])
+    }, search ? 250 : 0)
+    return () => { window.clearTimeout(timer); active = false; controller.abort() }
+  }, [params, rangeError, refreshKey, statisticsRetry, t, search])
 
-  const groups = groupEventsByDay(events)
+  const groups = useMemo(() => groupEventsByDay(events), [events])
   const statistics = useMemo(() => calculateHistoryStatistics(statisticsEvents), [statisticsEvents])
   const chart = useMemo(() => showChart && !rangeError && !statisticsLoading && !statisticsError
     ? buildHistoryChart(statisticsEvents, selectedTypes, params.get("from") ?? undefined, params.get("to") ?? undefined)
     : null, [showChart, rangeError, statisticsLoading, statisticsError, statisticsEvents, selectedTypes, params])
-  const breastEnabled = hasBreastFeeding(feedingType)
-  const bottleEnabled = hasBottleFeeding(feedingType)
-  const formatTemperature = (value: number | null) => value == null
-    ? "—"
-    : `${new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)} °C`
-  const feedingAverage = statistics.feeding.averageDurationSeconds == null
-    ? "—"
-    : formatDuration(Math.round(statistics.feeding.averageDurationSeconds), locale)
-  const leftBreastDurationAverage = statistics.feeding.averageLeftDurationSeconds == null
-    ? "—"
-    : formatDuration(Math.round(statistics.feeding.averageLeftDurationSeconds), locale)
-  const rightBreastDurationAverage = statistics.feeding.averageRightDurationSeconds == null
-    ? "—"
-    : formatDuration(Math.round(statistics.feeding.averageRightDurationSeconds), locale)
-  const feedingIntervalAverage = statistics.feeding.averageIntervalSeconds == null
-    ? "—"
-    : formatDuration(Math.round(statistics.feeding.averageIntervalSeconds), locale)
-  const bottleIntervalAverage = statistics.bottle.averageIntervalSeconds == null
-    ? "—"
-    : formatDuration(Math.round(statistics.bottle.averageIntervalSeconds), locale)
-  const bottleQuantityAverage = statistics.bottle.averageQuantityMl == null
-    ? "—"
-    : `${new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US", { maximumFractionDigits: 0 }).format(statistics.bottle.averageQuantityMl)} ml`
-  const stoolAverage = statistics.averageStoolIntervalSeconds == null
-    ? "—"
-    : formatDuration(Math.round(statistics.averageStoolIntervalSeconds), locale)
   const exportParams = new URLSearchParams(params)
   exportParams.delete("limit")
   exportParams.set("locale", locale)
@@ -358,88 +339,7 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
         </div> : null}
       </section>
 
-      {!rangeError && !statisticsError ? <details className="rounded-2xl border bg-card p-4">
-        <summary className="min-h-11 cursor-pointer text-sm font-semibold">
-          {t.ux.statistics}
-        </summary>
-        <div className={`grid gap-3 ${breastEnabled && bottleEnabled ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-          <Card data-testid="temperature-statistics" className="gap-4 border-chart-1/30 bg-card/80 py-5">
-            <CardContent className="space-y-4 px-5">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-chart-1/15 text-chart-1"><Thermometer className="size-5" /></span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.history.temperatureAverage}</p>
-                  <p className="mt-1 text-2xl font-semibold">{statisticsLoading ? "—" : formatTemperature(statistics.temperature.average)}</p>
-                </div>
-              </div>
-              {statisticsLoading ? (
-                <p className="text-sm text-muted-foreground">{t.history.loading}</p>
-              ) : statistics.temperature.count ? (
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.minimum}</span><strong className="mt-1 block">{formatTemperature(statistics.temperature.minimum)}</strong></div>
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.maximum}</span><strong className="mt-1 block">{formatTemperature(statistics.temperature.maximum)}</strong></div>
-                </div>
-              ) : <p className="text-sm text-muted-foreground">{t.history.noMonthlyData}</p>}
-            </CardContent>
-          </Card>
-
-          {breastEnabled ? <Card data-testid="feeding-statistics" className="gap-4 border-chart-2/30 bg-card/80 py-5">
-            <CardContent className="space-y-4 px-5">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-chart-2/15 text-chart-2"><Utensils className="size-5" /></span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.history.feedingAverage}</p>
-                  <p className="mt-1 text-2xl font-semibold">{statisticsLoading ? "—" : feedingAverage}</p>
-                  <p className="text-xs text-muted-foreground">{t.history.feedingDurationAverage}</p>
-                </div>
-              </div>
-              {statisticsLoading ? (
-                <p className="text-sm text-muted-foreground">{t.history.loading}</p>
-              ) : statistics.feeding.total ? (
-                <div className="grid gap-2 text-sm sm:grid-cols-3">
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.feedingIntervalAverage}</span><strong className="mt-1 block">{feedingIntervalAverage}</strong></div>
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.leftBreast}</span><strong className="mt-1 block">{percentage(statistics.feeding.leftCount, statistics.feeding.total)} % <span className="font-normal text-muted-foreground">({statistics.feeding.leftCount})</span></strong><span className="mt-2 block text-xs text-muted-foreground">{t.history.leftBreastDurationAverage}: {leftBreastDurationAverage}</span></div>
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.rightBreast}</span><strong className="mt-1 block">{percentage(statistics.feeding.rightCount, statistics.feeding.total)} % <span className="font-normal text-muted-foreground">({statistics.feeding.rightCount})</span></strong><span className="mt-2 block text-xs text-muted-foreground">{t.history.rightBreastDurationAverage}: {rightBreastDurationAverage}</span></div>
-                </div>
-              ) : <p className="text-sm text-muted-foreground">{t.history.noMonthlyData}</p>}
-            </CardContent>
-          </Card> : null}
-
-          {bottleEnabled ? <Card data-testid={breastEnabled ? "bottle-statistics" : "feeding-statistics"} className="gap-4 border-chart-2/30 bg-card/80 py-5">
-            <CardContent className="space-y-4 px-5">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-chart-2/15 text-chart-2"><Utensils className="size-5" /></span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.history.bottleStatistics}</p>
-                  <p className="mt-1 text-2xl font-semibold">{statisticsLoading ? "—" : bottleIntervalAverage}</p>
-                  <p className="text-xs text-muted-foreground">{t.history.bottleIntervalAverage}</p>
-                </div>
-              </div>
-              {statisticsLoading ? (
-                <p className="text-sm text-muted-foreground">{t.history.loading}</p>
-              ) : statistics.bottle.total ? (
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.averageQuantity}</span><strong className="mt-1 block">{bottleQuantityAverage}</strong></div>
-                  <div className="rounded-lg bg-muted/60 p-3"><span className="text-muted-foreground">{t.history.bottleCount}</span><strong className="mt-1 block">{statistics.bottle.total}</strong></div>
-                </div>
-              ) : <p className="text-sm text-muted-foreground">{t.history.noMonthlyData}</p>}
-            </CardContent>
-          </Card> : null}
-
-          <Card data-testid="stool-statistics" className="gap-4 border-chart-3/30 bg-card/80 py-5">
-            <CardContent className="space-y-4 px-5">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-chart-3/15 text-chart-3"><Clock3 className="size-5" /></span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.history.stoolIntervalAverage}</p>
-                  <p className="mt-1 text-2xl font-semibold">{statisticsLoading ? "—" : stoolAverage}</p>
-                </div>
-              </div>
-              {!statisticsLoading && statistics.stoolIntervalCount === 0 && <p className="text-sm text-muted-foreground">{t.history.notEnoughStools}</p>}
-            </CardContent>
-          </Card>
-        </div>
-      </details> : null}
+      {!rangeError && !statisticsError ? <HistoryStatistics statistics={statistics} statisticsLoading={statisticsLoading} feedingType={feedingType} /> : null}
 
 
       {loadError ? <div role="alert" className="rounded-xl border border-destructive/40 p-3 text-sm"><p>{loadError}</p><Button className="mt-2 min-h-11" variant="outline" onClick={() => void (events.length ? loadMore() : load())}>{t.ux.retry}</Button></div> : null}

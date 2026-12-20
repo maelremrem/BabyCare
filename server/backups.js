@@ -3,6 +3,15 @@ import fs from "node:fs"
 import path from "node:path"
 import crypto from "node:crypto"
 
+export const snapshotName = /^babycare-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-[a-f0-9]{8}\.db$/
+
+export function listSnapshots(directory) {
+  if (!fs.existsSync(directory)) return []
+  return fs.readdirSync(directory,{withFileTypes:true})
+    .filter(entry=>entry.isFile() && snapshotName.test(entry.name))
+    .map(entry=>entry.name).sort().reverse()
+}
+
 export function verifyBackup(file) {
   const db = new Database(file, { readonly: true, fileMustExist: true })
   try {
@@ -29,7 +38,8 @@ export async function backupDatabase(db, { directory = path.join(path.dirname(db
     await db.backup(temporary)
     finalizeSnapshot(temporary)
     fs.renameSync(temporary, target)
-    const backups = fs.readdirSync(directory).filter((file) => /^babycare-.*\.db$/.test(file)).sort().reverse()
+    backupStatus.verified = new Date().toISOString()
+    const backups = listSnapshots(directory)
     for (const file of backups.slice(Math.max(1, keep))) fs.unlinkSync(path.join(directory, file))
     return target
   } finally { fs.rmSync(temporary, { force: true }) }
@@ -56,7 +66,7 @@ export async function restoreBackup(source, destination) {
   } finally { db.close() }
 }
 
-export const backupStatus = { lastLocal: null, lastReplica: null, replica: Boolean(process.env.BABYCARE_REPLICA_DIR), error: false }
+export const backupStatus = { verified: null, lastLocal: null, lastReplica: null, replica: Boolean(process.env.BABYCARE_REPLICA_DIR), error: false }
 
 export async function scheduledBackup(db, replica = process.env.BABYCARE_REPLICA_DIR) {
   try {
@@ -73,6 +83,9 @@ export async function scheduledBackup(db, replica = process.env.BABYCARE_REPLICA
       } finally { await fs.promises.rm(temporary, { force: true }) }
       backupStatus.lastReplica = new Date().toISOString()
     }
+    const directory = path.dirname(source)
+    const previous = listSnapshots(directory).find(name => name !== path.basename(source))
+    if (previous) verifyBackup(path.join(directory, previous))
     backupStatus.error = false
   } catch (error) {
     backupStatus.error = true

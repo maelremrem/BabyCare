@@ -206,7 +206,13 @@ export async function flushPending(id: number, profileStamp: string) {
 }
 
 const serverApi = {
-  events: (params = new URLSearchParams()) => request<EventList>(`/api/events?${params}`),
+  events: async (params = new URLSearchParams(), signal?: AbortSignal) => {
+    const page = await request<EventList>(`/api/events?${params}`, signal ? {signal} : undefined)
+    if(page.running && selectedBabyId && !currentParent && preferences(selectedBabyId).offline) {
+      cacheTimer(selectedBabyId,stamp,page.running[0])
+    }
+    return page
+  },
   running: async () => {
     const timers=await request<BabyEvent[]>("/api/events/running")
     if(selectedBabyId && !currentParent && preferences(selectedBabyId).offline) {
@@ -324,4 +330,17 @@ export const notificationsApi = {
   settings: () => rawRequest<WebhookSettings>('/api/notifications/settings'),
   save: (settings: WebhookSettings) => rawRequest<WebhookSettings>('/api/notifications/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   test: () => rawRequest('/api/notifications/test', { method: 'POST' })
+}
+
+export interface MaintenanceStatus {
+  files: {name:string;date:string;bytes:number}[]
+  errors: {code:string;time:string}[]
+  verified: string | null
+}
+export const maintenanceApi = {
+  status: () => rawRequest<MaintenanceStatus>("/api/maintenance"),
+  backup: () => rawRequest("/api/maintenance/backup",{method:"POST"}),
+  restore: (name:string,password:string,confirm:string) => rawRequest("/api/maintenance/restore",{
+    method:"POST",body:JSON.stringify({name,password,confirm})
+  })
 }

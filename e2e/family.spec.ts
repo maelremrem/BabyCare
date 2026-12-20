@@ -356,6 +356,25 @@ test("display profiles stay local while shortcuts sync between devices", async (
   }finally{await other.close()}
 })
 
+test("family maintenance verifies a backup and confirms a restore",async({page})=>{
+  await page.getByRole("tab",{name:"Famille"}).click()
+  await page.getByRole("button",{name:"Réglages",exact:true}).click()
+  await page.getByText("Sauvegardes et erreurs",{exact:true}).click()
+  const save=page.waitForResponse(r=>r.url().endsWith("/maintenance/backup"))
+  await page.getByRole("button",{name:"Sauvegarder maintenant"}).click()
+  expect((await save).ok()).toBe(true)
+  const list=page.getByRole("combobox",{name:"Sauvegarde locale"})
+  await list.selectOption({index:1})
+  const restore=page.getByRole("button",{name:"Restaurer tous les profils"})
+  await expect(restore).toBeDisabled()
+  await page.getByLabel("Mot de passe familial",{exact:true}).fill("testing-123")
+  await page.getByLabel("Saisir RESTORE").fill("RESTORE")
+  const result=page.waitForResponse(r=>r.url().endsWith("/maintenance/restore"))
+  await restore.click()
+  expect((await result).ok()).toBe(true)
+  await expect(page.getByRole("tab",{name:"Famille"})).toBeVisible()
+})
+
 test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
   const parent="Louise-"+info.project.name
   const secret="testing-parent-123"

@@ -103,6 +103,8 @@ function migrateToBabies(db) {
 
   db.prepare("UPDATE app_settings SET value = ? WHERE key = 'active_baby_id' AND NOT EXISTS (SELECT 1 FROM babies WHERE id = CAST(value AS INTEGER))").run(String(activeBabyId))
   db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_events_baby_type_time ON events(baby_id, type, datetime(started_at) DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_events_active ON events(baby_id, datetime(started_at), id) WHERE status='running';
     CREATE INDEX IF NOT EXISTS idx_events_baby_time ON events(baby_id, datetime(started_at) DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_events_baby_started_at ON events(baby_id, started_at DESC);
     CREATE INDEX IF NOT EXISTS idx_daily_care_baby_date ON daily_care(baby_id, date);

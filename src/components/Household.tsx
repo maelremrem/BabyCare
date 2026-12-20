@@ -1,3 +1,4 @@
+import { Maintenance } from "./Maintenance"
 import { Parents } from "./Parents"
 import { currentParent } from "@/lib/identity"
 import { useEffect, useState } from "react"
@@ -363,6 +364,7 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
                 ? "…"
                 : "—"}
           </p>
+          <Maintenance fr={fr} />
           {diag.backup.error && (
             <p role="alert" className="text-destructive">
               {fr ? "Échec de sauvegarde" : "Backup failed"}

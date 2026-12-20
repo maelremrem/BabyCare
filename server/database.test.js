@@ -40,3 +40,26 @@ test("migre les données existantes vers le premier bébé", () => {
     fs.rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test("upgrading a multi-profile database is repeatable and preserves history",()=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"babycare-index-"))
+  const file=path.join(directory,"old.db")
+  let db=createDatabase(file)
+  try {
+    db.exec(`DROP INDEX idx_events_baby_type_time;
+      DROP INDEX idx_events_active;
+      INSERT INTO babies(name,created_at,updated_at) VALUES('Lou','2026-01-01','2026-01-01');
+      INSERT INTO events(baby_id,type,status,started_at,created_at,updated_at)
+      VALUES(2,'nap','running','2026-02-01','2026-02-01','2026-02-01')`)
+    for(let i=0;i<2;i++){
+      db.close()
+      db=createDatabase(file)
+      assert.equal(db.prepare("SELECT baby_id FROM events").get().baby_id,2)
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM journal_log").get().n,1)
+      assert.deepEqual(db.pragma("foreign_key_check"),[])
+      const plan=db.prepare("EXPLAIN QUERY PLAN SELECT * FROM events WHERE baby_id=2 AND type='nap' ORDER BY datetime(started_at) DESC,id DESC").all()
+      assert.match(plan[0].detail,/idx_events_baby_type_time/)
+      assert.ok(db.pragma("index_list(events)").some(row=>row.name==="idx_events_active"))
+    }
+  }finally{if(db.open)db.close();fs.rmSync(directory,{recursive:true,force:true})}
+})

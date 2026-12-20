@@ -969,7 +969,7 @@ test("parent sign-in, enforced authorship, admin boundaries and session revocati
   headers["X-Display-Owner"]=String(id)
   assert.equal((await globalThis.fetch(display,{headers,method:"PUT",body:JSON.stringify({revision:0,data:displayData})})).status,200)
   assert.deepEqual(await (await fetch(display,{headers:{"X-Profile-Stamp":stamp,"X-Display-Owner":"0"}})).json(),{revision:0,data:null})
-  for(const [path,method] of [["database","DELETE"],["auth/password","PUT"],["auth/parents","GET"],["journal/keys","POST"],["journal/keys","GET"],["notifications/settings","GET"],["update","POST"],["babies/1","DELETE"]])
+  for(const [path,method] of [["maintenance","GET"],["maintenance/restore","POST"],["maintenance/backup","POST"],["database","DELETE"],["auth/password","PUT"],["auth/parents","GET"],["journal/keys","POST"],["journal/keys","GET"],["notifications/settings","GET"],["update","POST"],["babies/1","DELETE"]])
     assert.equal((await call(path,method)).status,403,path)
   const entry=await call("events","POST",{type:"bottle",value_real:120})
   assert.equal((await entry.json()).caregiver,"Zoé")
@@ -1195,4 +1195,49 @@ test("display sync validates shared fields, baby scope and optimistic revisions"
   assert.equal((await put(0)).status,409)
   headers["X-Profile-Stamp"]=other.profile_stamp
   assert.deepEqual(await (await fetch(url,{headers})).json(),{revision:0,data:null})
+}))
+
+test("maintenance snapshots require family confirmation and restore atomically",()=>withServer(async(base,db)=>{
+  const url=base+"/api/maintenance"
+  const post=(route,data={})=>fetch(url+"/"+route,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
+  const status=async()=>await (await fetch(url)).json()
+  const password="test-password-for-babycare"
+  const add=()=>fetch(base+"/api/events",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"bottle",value_real:120})})
+  await add()
+  assert.equal((await post("backup")).status,200)
+  const {files,verified}=await status()
+  assert.ok(verified)
+  const name=files[0].name
+  const body={name,password,confirm:"RESTORE"}
+  await add()
+  const count=()=>db.prepare("SELECT count(*) n FROM events").get().n
+  assert.equal(count(),2)
+  assert.equal((await post("restore",{...body,name:"../test.db"})).status,400)
+  assert.equal((await post("restore",{...body,password:"wrong"})).status,403)
+  assert.equal((await post("restore",{...body,confirm:""})).status,400)
+  assert.equal(count(),2)
+  db.exec("CREATE TRIGGER reject_restore BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'rollback'); END")
+  assert.equal((await post("restore",body)).status,422)
+  assert.equal(count(),2)
+  db.exec("DROP TRIGGER reject_restore")
+  assert.equal((await post("restore",body)).status,200)
+  assert.equal(count(),1)
+  assert.equal(db.prepare("SELECT count(*) n FROM journal_log").get().n,1)
+  assert.equal(db.prepare("SELECT count(*) n FROM notification_actions").get().n,0)
+  assert.equal((await status()).files.length,3)
+  fs.writeFileSync(path.join(path.dirname(db.name),"backups",name),"bad")
+  assert.equal((await post("restore",body)).status,422)
+  assert.equal(count(),1)
+  assert.deepEqual(Object.keys((await status()).errors[0]),["time","code"])
+}))
+
+test("combined event pages include active timers outside the filtered page",()=>withServer(async(base,db)=>{
+  db.exec(`INSERT INTO events(baby_id,type,status,started_at,created_at,updated_at)
+    VALUES(1,'nap','running','2026-02-01','2026-02-01','2026-02-01')`)
+  const result=await (await fetch(base+"/api/events?running=1&type=bottle")).json()
+  assert.equal(result.total,0)
+  assert.equal(result.running[0].type,"nap")
+  const empty=await (await fetch(base+"/api/events?offset=20")).json()
+  assert.equal(empty.total,1)
+  assert.equal(empty.running,undefined)
 }))

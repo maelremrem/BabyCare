@@ -11,8 +11,7 @@ export function isValidDateOnly(value) {
 }
 
 export function readSettings(db, babyId) {
-  const rows = db.prepare("SELECT key, value FROM app_settings").all()
-  const values = Object.fromEntries(rows.map(({ key, value }) => [key, value]))
+  const language = db.prepare("SELECT value FROM app_settings WHERE key='language_preference'").get()?.value
   let activeBaby = db.prepare("SELECT * FROM babies WHERE id = ?").get(babyId)
   if (!activeBaby) {
     activeBaby = db.prepare("SELECT * FROM babies ORDER BY id LIMIT 1").get()
@@ -38,7 +37,7 @@ export function readSettings(db, babyId) {
     birth_date: activeBaby?.birth_date || "",
     baby_sex: BABY_SEXES.has(activeBaby?.sex) ? activeBaby.sex : "",
     feeding_type: normalizeFeedingType(activeBaby),
-    language_preference: LANGUAGE_PREFERENCES.has(values.language_preference) ? values.language_preference : "system"
+    language_preference: LANGUAGE_PREFERENCES.has(language) ? language : "system"
   }
 }
 
@@ -66,6 +65,9 @@ export function eventFilters(query, babyId) {
   const clauses = ["baby_id = @baby_id"]
   const params = { baby_id: babyId }
 
+  // Bound the expression index while retaining local calendar and sleep-overlap semantics.
+  if (query.from && query.sleep_overlap !== "1") clauses.push("datetime(started_at) >= datetime(@from, '-1 day')")
+  if (query.to) clauses.push("datetime(started_at) < datetime(@to, '+2 days')")
   if (query.from) {
     clauses.push(query.sleep_overlap === "1"
       ? "(date(started_at, 'localtime') >= date(@from) OR (type='nap' AND status='completed' AND julianday(ended_at, 'localtime') > julianday(@from)))"

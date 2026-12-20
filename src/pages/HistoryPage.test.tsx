@@ -117,7 +117,7 @@ describe("HistoryPage", () => {
     const milk = await screen.findByRole("region", { name: "Lait consommé sur la période" })
     expect(await within(milk).findByText("400 ml")).toBeInTheDocument()
     expect(within(milk).getByText("Volume des biberons enregistrés. Le lait tiré et les tétées ne sont pas inclus.")).toBeInTheDocument()
-    expect(api.events).toHaveBeenCalledWith(expect.objectContaining({}))
+    expect(api.events).toHaveBeenCalledWith(expect.any(URLSearchParams), expect.any(AbortSignal))
   })
 
   test("affiche les statistiques calculées sur tous les événements de la sélection", async () => {
@@ -136,7 +136,7 @@ describe("HistoryPage", () => {
     render(<HistoryPage refreshKey={0} onEdit={vi.fn()} />)
 
     const temperature = await screen.findByTestId("temperature-statistics")
-    expect(within(temperature).getByText("37,1 °C")).toBeInTheDocument()
+    expect(await within(temperature).findByText("37,1 °C")).toBeInTheDocument()
     expect(within(temperature).getByText("36,8 °C")).toBeInTheDocument()
     expect(within(temperature).getByText("37,4 °C")).toBeInTheDocument()
 
@@ -165,7 +165,7 @@ describe("HistoryPage", () => {
     render(<HistoryPage refreshKey={0} feedingType="bottle" onEdit={vi.fn()} />)
 
     const feeding = await screen.findByTestId("feeding-statistics")
-    expect(within(feeding).getByText("3 h 00 min")).toBeInTheDocument()
+    expect(await within(feeding).findByText("3 h 00 min")).toBeInTheDocument()
     expect(within(feeding).getByText("120 ml")).toBeInTheDocument()
     expect(within(feeding).getByText("Temps moyen entre deux biberons")).toBeInTheDocument()
   })
@@ -204,3 +204,15 @@ test("charge les événements au-delà de 100 et synchronise les filtres des sta
   await waitFor(() => expect(calls.mock.calls.some(([params]) => params?.get("limit") === "100" && params.get("search") === "cible")).toBe(true))
   calls.mockRestore()
 }, 20_000)
+
+test("uses smaller history pages on iOS 15 and cancels abandoned requests", async () => {
+  const agent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("iPad; CPU OS 15_7 like Mac OS X")
+  try {
+    const calls = vi.spyOn(api, "events").mockResolvedValue({events:[],total:0,limit:30,offset:0})
+    const view = render(<HistoryPage babyId={2} refreshKey={0} onEdit={vi.fn()} />)
+    await waitFor(() => expect(calls.mock.calls.some(([params]) => params?.get("limit") === "30")).toBe(true))
+    const request = calls.mock.calls.find(([params]) => params?.get("limit") === "30")
+    view.unmount()
+    expect(request?.[1]?.aborted).toBe(true)
+  } finally { agent.mockRestore() }
+})

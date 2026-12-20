@@ -4,6 +4,7 @@ import { submitEvent } from "./journal.js"
 import { validateEvent } from "./validation.js"
 
 export function registerEventsRoutes(app, db) {
+  const running = db.prepare("SELECT * FROM events WHERE baby_id = ? AND status = 'running' ORDER BY datetime(started_at), id")
   app.get("/api/alerts/stool", (request, response) => {
     const lastStool = db.prepare(`
       SELECT started_at
@@ -37,7 +38,7 @@ export function registerEventsRoutes(app, db) {
       ORDER BY datetime(started_at) DESC, id DESC
       LIMIT @limit OFFSET @offset
     `).all({ ...params, limit, offset }).map(parseEvent)
-    const total = db.prepare(`SELECT COUNT(*) AS count FROM events ${where}`).get(params).count
+    const total = rows.length < limit && (rows.length || !offset) ? offset + rows.length : db.prepare(`SELECT COUNT(*) AS count FROM events ${where}`).get(params).count
     let authors
     if (request.query.authors === "1") {
       const filters = { ...request.query }
@@ -49,11 +50,12 @@ export function registerEventsRoutes(app, db) {
         GROUP BY coalesce(caregiver, '') ORDER BY count DESC, name COLLATE NOCASE
       `).all(scope.params)
     }
-    response.json({ events: rows, total, limit, offset, authors })
+    const timers = request.query.running === "1" ? running.all(request.babyId).map(parseEvent) : undefined
+    response.json({ events: rows, total, limit, offset, authors, running: timers })
   })
 
   app.get("/api/events/running", (request, response) => {
-    const rows = db.prepare("SELECT * FROM events WHERE baby_id = ? AND status = 'running' ORDER BY datetime(started_at), id").all(activeBabyId(request))
+    const rows = running.all(activeBabyId(request))
     response.json(rows.map(parseEvent))
   })
 

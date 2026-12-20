@@ -8,7 +8,7 @@ export async function fetchAllEvents(params: URLSearchParams, signal?: AbortSign
     const pageParams = new URLSearchParams(params)
     pageParams.set("limit", "250")
     pageParams.set("offset", String(offset))
-    const page = await api.events(pageParams)
+    const page = await api.events(pageParams, signal)
     if (signal?.aborted) throw new DOMException("Cancelled", "AbortError")
     events.push(...page.events)
     offset += page.events.length
