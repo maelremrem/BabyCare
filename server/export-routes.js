@@ -60,7 +60,8 @@ export function registerExportRoutes(app, db) {
         { header: exportMessages.columns.type, key: "type", width: 20 },
         { header: exportMessages.columns.value, key: "value", width: 14 },
         { header: exportMessages.columns.detail, key: "detail", width: 20 },
-        { header: exportMessages.columns.notes, key: "notes", width: 42 }
+        { header: exportMessages.columns.notes, key: "notes", width: 42 },
+        { header: exportMessages.columns.caregiver, key: "caregiver", width: 24 }
       ]
       rows.forEach((event) => {
         const start = new Date(event.started_at)
@@ -83,17 +84,17 @@ export function registerExportRoutes(app, db) {
                     : (event.value_real ?? event.value_text ?? ""),
           detail: [
             displayDetail(event.metadata, locale),
-            event.caregiver,
             event.type === "stock" ? event.value_text : null
           ]
             .filter(Boolean)
             .join(" · "),
-          notes: event.notes || ""
+          notes: event.notes || "",
+          caregiver: event.caregiver || ""
         })
       })
       sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } }
       sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFF7A00" } }
-      sheet.autoFilter = { from: "A1", to: "H1" }
+      sheet.autoFilter = { from: "A1", to: "I1" }
 
       const suffix =
         request.query.from && request.query.to ? `${request.query.from}_${request.query.to}` : localDate()

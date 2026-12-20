@@ -293,7 +293,7 @@ function matchesFilters(event: BabyEvent, params: URLSearchParams) {
     if (types.size && !types.has(event.type)) return false
   } else if (type && Object.prototype.hasOwnProperty.call(EVENT_LABELS, type) && event.type !== type) return false
   if (search) {
-    const haystack = [event.type, event.value_text, event.notes, JSON.stringify(event.metadata)].filter(Boolean).join(" ").toLowerCase()
+    const haystack = [event.caregiver, event.type, event.value_text, event.notes, JSON.stringify(event.metadata)].filter(Boolean).join(" ").toLowerCase()
     if (!haystack.includes(search)) return false
   }
   return true
@@ -343,10 +343,22 @@ export const demoApi = {
     const state = readState()
     const limit = Math.min(Math.max(Number(params.get("limit")) || 100, 1), 250)
     const offset = Math.max(Number(params.get("offset")) || 0, 0)
-    const filtered = state.events
-      .filter((event) => matchesFilters(event, params))
+    const scoped = state.events.filter((event) => matchesFilters(event, params))
+    let authors
+    if (params.get("authors") === "1") {
+      const counts = new Map<string, number>()
+      for (const { caregiver } of scoped) {
+        const name = caregiver ?? ""
+        counts.set(name, (counts.get(name) ?? 0) + 1)
+      }
+      authors = Array.from(counts, ([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    }
+    const author = params.get("caregiver")
+    const filtered = scoped
+      .filter((event) => author === null || (event.caregiver ?? "") === author)
       .sort((left, right) => Date.parse(right.started_at) - Date.parse(left.started_at))
-    return { events: filtered.slice(offset, offset + limit), total: filtered.length, limit, offset }
+    return { authors, events: filtered.slice(offset, offset + limit), total: filtered.length, limit, offset }
   },
 
   async running(): Promise<BabyEvent[]> {

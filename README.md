@@ -24,6 +24,10 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
+## BabyCare 0.11.0
+
+In **History**, select a caregiver or unsigned entries. Save up to eight filter combinations per baby and account in this browser. The Excel export includes a separate caregiver column. [Filter guide in French](docs/0.11.md).
+
 ## BabyCare 0.10.0
 
 Create individual parent logins in **Family → Settings** after enabling the family password. Parents share all baby journals. Leave the username blank for family administration. The bell offers local and webhook filters with quiet hours. In **Family → Trends**, drag across the chart to inspect individual days. [Access and chart guide in French](docs/0.10.md).
@@ -370,6 +374,10 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
+
+## BabyCare 0.11.0
+
+Dans **Historique**, filtrer les saisies par auteur ou retrouver celles sans signature. Enregistrer jusqu’à huit filtres favoris par bébé et par compte dans ce navigateur. L’export Excel inclut une colonne Auteur. [Guide des filtres](docs/0.11.md).
 
 ## BabyCare 0.10.0
 

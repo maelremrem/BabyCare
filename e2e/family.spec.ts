@@ -139,6 +139,38 @@ test("pair, configure and revoke a Mini", async ({page})=>{
   expect((await page.request.get("/api/v1/mini",{headers})).status()).toBe(401)
 })
 
+test("save, restore and delete an author filter", async ({ page }) => {
+  const id = await page.evaluate(() => localStorage.getItem("babycare-selected-baby"))
+  for (const [author, amount] of [["Louise", 120], ["Alex", 90]] as const) {
+    const response = await page.request.post("/api/events", {
+      headers: { "X-BabyCare-Request": "1", "X-Baby-Id": id!, "X-Caregiver": author },
+      data: { type: "bottle", value_real: amount }
+    })
+    expect(response.ok()).toBe(true)
+  }
+  const history = page.getByRole("tab", { name: "Historique" })
+  const author = page.getByRole("combobox", { name: "Auteur" })
+  const milk = page.getByRole("region", { name: "Lait consommé sur la période" })
+  const favorites = page.locator("summary").filter({ hasText: "Filtres favoris" })
+  await history.click()
+  await author.selectOption({ label: "Louise (1)" })
+  await expect(milk).toContainText("120 ml")
+  await expect(page.getByRole("link", { name: "Exporter Excel" })).toHaveAttribute("href", /caregiver=Louise/)
+  await favorites.click()
+  await page.getByLabel("Nom du favori").fill("Relais")
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click()
+  await page.getByRole("button", { name: "Réinitialiser", exact: true }).click()
+  await expect(milk).toContainText("210 ml")
+  await page.reload()
+  await history.click()
+  await favorites.click()
+  await page.getByRole("button", { name: "Relais", exact: true }).click()
+  await expect(milk).toContainText("120 ml")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole("button", { name: "Supprimer le favori Relais" }).click()
+  await expect(favorites).toContainText("(0)")
+})
+
 test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
   const parent="Louise-"+info.project.name
   const secret="testing-parent-123"

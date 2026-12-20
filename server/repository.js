@@ -87,8 +87,12 @@ export function eventFilters(query, babyId) {
     clauses.push("type = @type")
     params.type = query.type
   }
+  if (Object.hasOwn(query, "caregiver")) {
+    clauses.push("coalesce(caregiver, '') = @caregiver")
+    params.caregiver = String(query.caregiver)
+  }
   if (query.search) {
-    clauses.push("(notes LIKE @search OR value_text LIKE @search OR type LIKE @search OR metadata LIKE @search)")
+    clauses.push("(caregiver LIKE @search OR notes LIKE @search OR value_text LIKE @search OR type LIKE @search OR metadata LIKE @search)")
     params.search = `%${query.search}%`
   }
 
