@@ -147,7 +147,7 @@ export default function App() {
         {!connected && <p role="status" className="px-4 py-2 text-center text-sm text-amber-600">{locale === "fr" ? "Connexion interrompue. Les données seront actualisées à la reconnexion." : "Connection lost. Data will refresh when reconnected."}</p>}
         <Tabs value={activeTab} onValueChange={navigate} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-6 sm:px-6">
           <div className="app-navigation z-40 bg-background/95 px-3 backdrop-blur-xl sm:-mx-6 sm:px-6">
-            <TabsList className="grid h-14 w-full grid-cols-5 rounded-2xl bg-card p-1.5">
+            <TabsList aria-label={locale === "fr" ? "Navigation principale" : "Main navigation"} className="grid h-14 w-full grid-cols-5 rounded-2xl bg-card p-1.5">
               <TabsTrigger value="tracking" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><LayoutDashboard className="size-4" /> <span>{t.ux.today}</span></TabsTrigger>
               <TabsTrigger value="care" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><ClipboardCheck className="size-4" /> <span>{t.tabs.care}</span></TabsTrigger>
               <TabsTrigger value="medical" className="h-full flex-col gap-1 rounded-xl px-1 text-xs font-semibold sm:flex-row sm:text-sm"><Stethoscope className="size-4" /> <span>{t.ux.growth}</span></TabsTrigger>

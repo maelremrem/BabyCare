@@ -102,6 +102,11 @@ export function submitEvent(db, req, res, insert) {
           db.prepare(`SELECT 1 FROM events WHERE baby_id=? AND type IN ('nap','breast_left','breast_right')
             AND started_at < ? AND (status='running' OR ended_at > ?)`).get(id, req.body.ended_at, started_at))
         return { timerConflict: true }
+      const expected = req.get("X-Expected-Timer")
+      if (expected !== undefined && req.path.endsWith("/start")) {
+        const active = db.prepare("SELECT id FROM events WHERE baby_id=? AND status='running'").get(id)
+        if (expected !== String(active?.id ?? 0)) return { changed: true }
+      }
       if (
         req.path.endsWith("/start") &&
         req.body.type === "nap" &&
@@ -121,6 +126,7 @@ export function submitEvent(db, req, res, insert) {
       return { id: eventId }
     })
     .immediate()
+  if (result?.changed) return sendApiError(res, 409, "event_changed")
   if (result?.timerConflict) return res.status(409).json({ code: "timer_overlap", error: "Overlapping timer" })
   if (result?.sleeping) return res.status(409).json({ code: "already_sleeping", error: "Already sleeping" })
   const event = result && db.prepare("SELECT * FROM events WHERE baby_id=? AND id=?").get(req.babyId, result.id)

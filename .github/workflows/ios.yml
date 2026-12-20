@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: command -v xcodegen || brew install xcodegen
+      - name: Test live timer identity, lifecycle and summary decoding
+        working-directory: ios
+        run: |
+          xcrun swiftc Shared/Summary.swift Tests/main.swift -o "$RUNNER_TEMP/timer-tests"
+          "$RUNNER_TEMP/timer-tests"
       - name: Build app and widget for the iOS simulator
         working-directory: ios
         run: |

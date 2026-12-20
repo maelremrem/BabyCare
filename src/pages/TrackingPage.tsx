@@ -31,7 +31,7 @@ interface TrackingPageProps {
   onTimerStartFailed?: () => void
 }
 
-export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, feedingType = "breast", onChanged, onEdit, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: TrackingPageProps) {
+export function TrackingPage({ dashboard, running, babyId, events, loading, stoolAlert, feedingType = "breast", onChanged, onEdit, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: TrackingPageProps) {
   const { locale, t } = useI18n()
   const now = useClock(30000, events)
   const [prefs] = usePreferences(babyId)
@@ -158,7 +158,7 @@ export function TrackingPage({ dashboard, babyId, events, loading, stoolAlert, f
 
       <section className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
         <SectionTitle>{t.tracking.quickActions}</SectionTitle>
-        <ActionGrid babyId={babyId} canRepeatBottle={lastBottle?.value_real!=null} nextBreast={nextBreast} feedingType={feedingType} bottleDefaultQuantity={lastBottleQuantity} onChanged={onChanged} onOpenCare={onOpenCare} onTimerStartAttempt={onTimerStartAttempt} onTimerStartFailed={onTimerStartFailed} />
+        <ActionGrid expectedTimer={running?.[0]?.id ?? 0} babyId={babyId} canRepeatBottle={lastBottle?.value_real!=null} nextBreast={nextBreast} feedingType={feedingType} bottleDefaultQuantity={lastBottleQuantity} onChanged={onChanged} onOpenCare={onOpenCare} onTimerStartAttempt={onTimerStartAttempt} onTimerStartFailed={onTimerStartFailed} />
       </section>
 
       <div className="space-y-3 lg:col-start-2">

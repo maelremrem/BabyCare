@@ -19,10 +19,14 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 - network: private home network;
 - recommended hosting: lightweight Debian LXC container;
 - storage: local SQLite file;
-- access: no user account in the MVP.
+- access through a family password and optional individual parent accounts.
 
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
+
+## BabyCare 1.0.0
+
+Shared timers now check for changes made on another device. Removing a parent ends connected sessions. Navigation supports keyboard use on desktop and compact phones. [Upgrade, shared access and iOS guide](docs/1.0.md#english).
 
 ## BabyCare 0.19.0
 
@@ -359,7 +363,7 @@ The full design and MVP criteria are available in the [functional documentation]
 
 ## Project Status
 
-BabyCare is under active development. The interface and main MVP flows are usable.
+BabyCare 1.0 is the first stable release. The native iOS companion is a separate build.
 
 ## License
 
@@ -390,10 +394,14 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 - réseau : réseau local privé du domicile ;
 - hébergement recommandé : conteneur Debian LXC léger ;
 - stockage : fichier SQLite local ;
-- accès : sans compte utilisateur dans le MVP.
+- accès par mot de passe familial et comptes parents facultatifs.
 
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
+
+## BabyCare 1.0.0
+
+Les chronos détectent les modifications faites sur un autre appareil. Le retrait d’un compte ferme ses sessions connectées. La navigation a été ajustée pour le clavier et les petits écrans. [Mise à jour, accès partagé et compagnon iOS](docs/1.0.md#français).
 
 ## BabyCare 0.19.0
 
@@ -713,7 +721,7 @@ La conception complète et les critères du MVP se trouvent dans [la documentati
 
 ## État Du Projet
 
-BabyCare est en développement actif. L’interface et les principaux parcours du MVP sont utilisables.
+BabyCare 1.0 est la première version stable. Le compagnon iOS se compile séparément.
 
 ## Licence
 

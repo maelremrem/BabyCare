@@ -45,15 +45,25 @@ struct TimerWidget: Widget {
             HStack {
                 Label(context.state.label, systemImage: "timer")
                 Spacer()
-                Text(context.state.start, style: .timer).monospacedDigit()
+                if context.isStale {
+                    Label("À actualiser", systemImage: "arrow.clockwise")
+                } else {
+                    Text(context.state.start, style: .timer).monospacedDigit()
+                }
             }.padding().privacySensitive()
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Text(context.state.label) }
-                DynamicIslandExpandedRegion(.trailing) { Text(context.state.start, style: .timer) }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if context.isStale { Text("À actualiser") }
+                    else { Text(context.state.start, style: .timer) }
+                }
             } compactLeading: { Image(systemName: "timer") }
-              compactTrailing: { Text(context.state.start, style: .timer).frame(width: 64) }
-              minimal: { Image(systemName: "timer") }
+              compactTrailing: {
+                if context.isStale { Image(systemName: "arrow.clockwise") }
+                else { Text(context.state.start, style: .timer).frame(width: 64) }
+              }
+              minimal: { Image(systemName: context.isStale ? "arrow.clockwise" : "timer") }
         }
     }
 }
