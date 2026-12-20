@@ -1,3 +1,4 @@
+import { MedicalCalendar } from "@/components/MedicalCalendar"
 import { showSaved } from "@/lib/saved"
 import { formatNumber } from "@/lib/numbers"
 import { fetchAllEvents } from "@/lib/eventPages"
@@ -186,6 +187,8 @@ export function MedicalPage({ settings, refreshKey, onChanged, onEdit }: Medical
         <h2 className="text-2xl font-semibold tracking-tight">{t.medical.title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{t.medical.description}</p>
       </div>
+
+      <MedicalCalendar refreshKey={refreshKey} onChanged={onChanged} onEdit={onEdit} />
 
       {!settings.birth_date || !settings.baby_sex ? (
         <p className="-mt-5 text-center text-xs text-muted-foreground">

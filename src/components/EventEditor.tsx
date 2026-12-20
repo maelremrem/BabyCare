@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { calendarLabels, medicalCategory } from "@/lib/medicalCalendar"
 import { Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
@@ -82,6 +83,7 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
 
   if (!event) return null
 
+  const medical = event.type === "reminder" ? medicalCategory(event) : null
   const save = async () => {
     if (event.type==="stock" && !value.trim()) throw new Error(t.common.actionImpossible)
     const isNumericMeasurement = event.type === "temperature" || event.type === "weight" || event.type === "height" || ["bottle", "pump_left", "pump_right","stock"].includes(event.type)
@@ -96,7 +98,11 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
         : event.type === "vitamin"
           ? { vitamins }
         : extras
-    await api.updateEvent(event.id, {
+    if (medical==="vaccine" && extras.vaccinated==="yes" && Date.parse(String(extras.due))>Date.now()) {
+      toast.error(calendarLabels[locale].pastOnly)
+      return
+    }
+    const patch:Partial<BabyEvent> = {
       type: event.type === "pump_left" || event.type === "pump_right" ? pumpType : event.type,
       notes,
       started_at: startedAt===toLocalInput(event.started_at)?event.started_at:new Date(startedAt).toISOString(),
@@ -104,7 +110,9 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
       value_text: !isNumericMeasurement && event.value_text != null ? value : event.value_text,
       duration_seconds: isTimer && event.status!=="running" ? Math.round(duration) : undefined,
       metadata
-    })
+    }
+    if (medical) await api.updateEvent(event.id,patch,event.updated_at)
+    else await api.updateEvent(event.id,patch)
     toast.success(t.eventEditor.updated)
     onOpenChange(false)
     await onChanged()
@@ -137,6 +145,14 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
             <label key={key} className="grid gap-2 text-sm">{{dose:"Dose",allergen:locale==="fr"?"Allergène":"Allergen",reaction:locale==="fr"?"Réaction":"Reaction"}[key]}
               <Input value={String(extras[key]||"")} onChange={e=>setExtras({...extras,[key]:e.target.value})} />
             </label>)}
+          {medical==="vaccine" && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={extras.vaccinated==="yes"} onChange={e=>setExtras({...extras,vaccinated:e.target.checked?"yes":"no",done:e.target.checked?"yes":"no"})}/>
+            {calendarLabels[locale].vaccinated}
+          </label>}
+          {medical && <label className="grid gap-2 text-sm">
+            {calendarLabels[locale][`${medical}Detail`]}
+            <Input maxLength={500} value={String(extras.medical_detail || "")} onChange={e=>setExtras({...extras,medical_detail:e.target.value})}/>
+          </label>}
           {event.type==="reminder" && typeof extras.due==="string" && <label className="grid gap-2 text-sm">
             {locale==="fr"?"Échéance":"Due"}<Input type="datetime-local" value={toLocalInput(extras.due)} onChange={e=>{if(e.target.value)setExtras({...extras,due:new Date(e.target.value).toISOString()})}}/>
           </label>}
@@ -280,7 +296,12 @@ export function EventEditor({ event, onOpenChange, onChanged }: EventEditorProps
               <AlertDialogFooter>
                 <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
                 <AlertDialogAction variant="destructive" onClick={async () => {
-                  await api.deleteEvent(event.id)
+                  try {
+                    await api.deleteEvent(event.id, event.updated_at)
+                  } catch (error) {
+                    toast.error(localizedErrorMessage(error, t, t.common.actionImpossible))
+                    return
+                  }
                   toast.success(t.eventEditor.deleted)
                   onOpenChange(false)
                   await onChanged()

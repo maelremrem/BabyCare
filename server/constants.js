@@ -78,6 +78,7 @@ export const API_ERRORS = {
   invalid_height: "La taille doit être comprise entre 20 et 200 cm.",
   invalid_duration: "La durée doit être un nombre positif.",
   not_timer_event: "Cette action ne peut pas être chronométrée.",
+  event_changed: "Cette entrée a été modifiée.",
   event_not_found: "Événement introuvable.",
   timer_already_completed: "Ce chrono est déjà terminé.",
   incomplete_daily_care: "Terminez la checklist avant de valider les soins.",

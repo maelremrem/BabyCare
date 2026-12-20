@@ -222,7 +222,7 @@ export default function FamilyPage({ settings, connected, refreshKey, onChanged,
                       variant="outline"
                       onClick={async () => {
                         try {
-                          await api.updateEvent(row.id, { metadata: { ...row.metadata, done: "yes" } })
+                          await api.updateEvent(row.id, { metadata: { ...row.metadata, done: "yes" } }, row.updated_at)
                           await onChanged()
                         } catch {
                           toast.error(t.common.actionImpossible)

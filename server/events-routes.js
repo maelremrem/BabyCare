@@ -141,7 +141,13 @@ export function registerEventsRoutes(app, db) {
       key,
       key === "metadata" && value ? JSON.stringify(value) : value ?? null
     ]))
-    db.prepare(`UPDATE events SET ${set} WHERE id = @id`).run({ ...values, id: event.id, updated_at: nowIso() })
+    const expected = request.get("If-Unmodified-Since-Event") || null
+    const updated = new Date(Math.max(Date.now(), Date.parse(event.updated_at) + 1)).toISOString()
+    const result = db.prepare(`UPDATE events SET ${set} WHERE id = @id AND baby_id = @baby
+      AND (@expected IS NULL OR updated_at = @expected)`).run({
+      ...values, id: event.id, baby: event.baby_id, updated_at: updated, expected
+    })
+    if (!result.changes) return sendApiError(response, 409, "event_changed")
     response.json(parseEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(event.id)))
   })
 

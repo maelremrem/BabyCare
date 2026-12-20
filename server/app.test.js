@@ -1112,3 +1112,54 @@ test("cross-device duplicate remains blocked after a long outage until explicitl
     assert.equal((await send("b", true)).status, 200)
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM events").get().n, 2)
   }))
+
+test("medical reminders are scoped, reject stale changes and never create medication doses", () =>
+  withServer(async (base) => {
+    const post = (metadata) =>
+      fetch(base + "/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "reminder", value_text: "Follow-up", metadata })
+      })
+    const due = "2028-04-03T08:30:00.000Z"
+    for (const meta of [
+      { medical_kind: "other" },
+      { medical_kind: "appointment", medical_detail: ["invalid"] },
+      { medical_kind: "vaccine", done: "maybe" }
+    ]) {
+      assert.equal((await post({ ...meta, due })).status, 400)
+    }
+    assert.equal(
+      (await post({ medical_kind: "vaccine", due: "2099-01-01T10:00:00Z", vaccinated: "yes", done: "yes" }))
+        .status,
+      400
+    )
+    assert.equal(
+      (await post({ medical_kind: "vaccine", due: "2020-01-01T10:00:00Z", vaccinated: "yes", done: "yes" }))
+        .status,
+      201
+    )
+    const created = await post({ medical_kind: "treatment", medical_detail: "Follow-up", due }).then((r) =>
+      r.json()
+    )
+    const dashboard = () => fetch(base + "/api/journal/dashboard").then((r) => r.json())
+    assert.equal((await dashboard()).reminders[0].id, created.id)
+    const patch = (expected, done) =>
+      fetch(base + "/api/events/" + created.id, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "If-Unmodified-Since-Event": expected },
+        body: JSON.stringify({ metadata: { ...created.metadata, done } })
+      })
+    const closed = await patch(created.updated_at, "yes").then((r) => r.json())
+    assert.equal((await patch(created.updated_at, "no")).status, 409)
+    assert.equal((await dashboard()).reminders.length, 0)
+    assert.equal((await fetch(base + "/api/events?type=medication").then((r) => r.json())).total, 0)
+    assert.equal((await patch(closed.updated_at, "no")).status, 200)
+    assert.equal((await dashboard()).reminders.length, 1)
+    await fetch(base + "/api/babies", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baby_name: "Other", feeding_type: "bottle" })
+    })
+    assert.equal((await dashboard()).reminders.length, 0)
+  }))

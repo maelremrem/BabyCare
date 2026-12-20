@@ -47,6 +47,15 @@ export function validateEvent(input, existing = null, route = "/") {
   if (event.type === "medication" && (typeof meta?.dose !== "string" || !meta.dose.trim())) return { error: "invalid_payload" }
   if (event.type === "tooth" && (!/^[5-8][1-5]$/.test(event.value_text) || (existing && existing.value_text !== event.value_text))) return { error: "invalid_payload" }
   if (event.type === "reminder" && !validTimestamp(meta?.due)) return { error: "invalid_date" }
+  if (event.type === "reminder" && meta?.medical_kind !== undefined) {
+    if (meta.vaccinated != null && (meta.medical_kind !== "vaccine" || !["yes", "no"].includes(meta.vaccinated)))
+      return { error: "invalid_payload" }
+    if (meta.vaccinated === "yes" && (meta.done !== "yes" || Date.parse(meta.due) > Date.now()))
+      return { error: "invalid_payload" }
+    if (!["appointment", "vaccine", "treatment"].includes(meta.medical_kind) ||
+        (meta.medical_detail != null && (typeof meta.medical_detail !== "string" || meta.medical_detail.length > 500)) ||
+        (meta.done != null && !["yes", "no"].includes(meta.done))) return { error: "invalid_payload" }
+  }
   if (event.type === "stock" && (!["milk", "diapers"].includes(event.value_text) || !Number.isSafeInteger(event.value_real) || event.value_real < 0 || event.value_real > 1e7)) return { error: "invalid_payload" }
   const range = MEASUREMENTS[event.type]
   if (range && (!Number.isFinite(event.value_real) || event.value_real < range[0] || event.value_real > range[1])) return { error: range[2] }
