@@ -36,6 +36,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           setPasswordEnabled(session.enabled)
           if (session.enabled && !session.authenticated) {
             try {
+              sessionStorage.removeItem("babycare-timer")
               sessionStorage.removeItem("babycare-session")
             } catch {
               /* No local session */
@@ -117,6 +118,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       })
       if (!response.ok) throw new Error()
       try {
+        sessionStorage.removeItem("babycare-timer")
         sessionStorage.removeItem("babycare-session")
       } catch {
         /* No local session */

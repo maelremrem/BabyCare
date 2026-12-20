@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowLeftRight, CircleStop, Timer } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,12 @@ export function ActiveTimer({ event, onChanged }: ActiveTimerProps) {
   const { t,locale } = useI18n()
   const now = useClock()
   const [notes, setNotes] = useState(event.notes || "")
+  const [queued,setQueued]=useState(false)
+  useEffect(()=>{
+    const reset=(e:Event)=>{if((e as CustomEvent).detail===event.id)setQueued(false)}
+    window.addEventListener("babycare-stop-discarded",reset)
+    return ()=>window.removeEventListener("babycare-stop-discarded",reset)
+  },[event.id])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const busy = useRef(false)
@@ -29,7 +35,13 @@ export function ActiveTimer({ event, onChanged }: ActiveTimerProps) {
     setError("")
     let stopped = false
     try {
-      const completed = await api.stopEvent(event.id, notes)
+      const completed = await api.stopEvent(event.id, notes, event)
+      if (completed.queued) {
+        setQueued(true)
+        toast.info(locale==="fr"?"Arrêt en attente sur cet appareil":"Stop pending on this device")
+        if (switchSide) await api.startEvent(event.type === "breast_left" ? "breast_right" : "breast_left")
+        return
+      }
       stopped = true
       if (switchSide) await api.startEvent(event.type === "breast_left" ? "breast_right" : "breast_left")
       toast.success(`${t.eventLabels[event.type]} · ${formatTimer(completed.duration_seconds || 0)}`)
@@ -45,6 +57,7 @@ export function ActiveTimer({ event, onChanged }: ActiveTimerProps) {
       setSaving(false)
     }
   }
+  if(queued) return <p role="status">{locale==="fr"?"Arrêt en attente de synchronisation":"Stop awaiting sync"}</p>
   return (
     <section aria-label={`${t.eventLabels[event.type]} · ${t.activeTimer.running}`} className="rounded-2xl border border-primary/40 bg-card p-3 shadow-lg">
       <div className="flex items-center gap-3">

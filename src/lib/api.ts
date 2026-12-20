@@ -1,5 +1,6 @@
 import { currentParent } from "@/lib/identity"
-import { discard, enqueue, pending, requestId, type Submission } from "./outbox"
+import { dateKey } from "./dates"
+import { cacheTimer, discard, enqueue, offlineProfile, revise, pending, requestId, type Submission } from "./outbox"
 import { preferences } from "./preferences"
 import { getDeviceId } from "./device"
 import type { AccentColor, AppSettings, BabyEvent, BabySex, DailyCare, EventList, EventPayload, EventType, FeedingType, StoolAlert, UpdateStatus, VersionInfo } from "./types"
@@ -86,59 +87,130 @@ export function journal<T>(path: string, method = "GET", data?: unknown) {
   return request<T>("/api/journal/"+path, {method, body: JSON.stringify(data)})
 }
 
-function sendEntry(item: Submission) {
-  return rawRequest<BabyEvent>("/api/events", {
-    method:"POST", body:JSON.stringify(item.payload),
-    headers:{ "X-Baby-Id":String(item.babyId), "Idempotency-Key":item.id, "X-Caregiver":encodeURIComponent(item.caregiver), "X-Profile-Stamp":item.stamp }
-  })
+function sendEntry(item: Submission, replay = false) {
+  const { payload, stop } = item
+  const headers: Record<string, string> = {
+    "X-Baby-Id": String(item.babyId),
+    "Idempotency-Key": item.id,
+    "X-Caregiver": encodeURIComponent(item.caregiver),
+    "X-Profile-Stamp": item.stamp
+  }
+  if (replay) headers["X-Offline-Replay"] = "1"
+  if (item.confirmed) headers["X-Confirm-Duplicate"] = "1"
+  let path = "/api/events"
+  let body: unknown = payload
+  if (stop) {
+    path += "/" + stop.id + "/stop"
+    body = { notes: payload.notes }
+    if (replay) {
+      headers["If-Unmodified-Since-Event"] = stop.expected
+      headers["X-Offline-Stop"] = payload.ended_at!
+    }
+  } else if (item.localTimer) {
+    path += "/start"
+    body = { type: payload.type, metadata: payload.metadata }
+  } else if (payload.type === "daily_care" && payload.metadata?.care_types) {
+    path = "/api/routines/daily/validate"
+    body = {
+      care_types: payload.metadata.care_types,
+      date: dateKey(payload.started_at!),
+      started_at: payload.started_at,
+      notes: payload.notes
+    }
+  }
+  return rawRequest<BabyEvent>(path, { method: "POST", body: JSON.stringify(body), headers })
 }
 
-async function addEntry(payload: EventPayload) {
+async function addEntry(payload: EventPayload, localTimer = false, stop?: Submission["stop"]) {
   await initializeContext()
   const babyId = selectedBabyId!
   const revision = contextRevision
   const prefs = preferences(babyId)
   const created = Date.now()
-  const item: Submission = { id:requestId(), babyId, stamp, caregiver:prefs.name, payload:{started_at:new Date(created).toISOString(), ...payload}, created }
+  const time = new Date(created).toISOString()
+  const item: Submission = {
+    id: requestId(),
+    babyId,
+    stamp,
+    caregiver: prefs.name,
+    localTimer,
+    stop,
+    payload: { ...payload, started_at: payload.started_at || time },
+    created
+  }
   try {
     const event = await sendEntry(item)
     if (revision !== contextRevision) throw new DOMException("Profile changed", "AbortError")
     return event
   } catch (error) {
-    if (currentParent || !(error instanceof TypeError) || !prefs.offline || !stamp || revision !== contextRevision ||
-        !["bottle","diaper","observation","clothes_change","food","milestone","handover","pump_left","pump_right","nap"].includes(payload.type)) throw error
+    const session = offlineProfile()
+    if (
+      currentParent ||
+      !(error instanceof TypeError) ||
+      !prefs.offline ||
+      !stamp ||
+      revision !== contextRevision ||
+      session?.stamp !== stamp ||
+      session.id !== babyId
+    )
+      throw error
     await enqueue(item)
-    const time = new Date(created).toISOString()
-    return { id:-created, queued:item.id, status:"completed", started_at:time, created_at:time, updated_at:time, ended_at:null, duration_seconds:null, notes:null, metadata:null, value_real:null, value_text:null, ...item.payload } as BabyEvent
+    if (stop) cacheTimer(babyId, stamp)
+    window.dispatchEvent(new Event("babycare-sync"))
+    return {
+      id: -created,
+      queued: item.id,
+      status: localTimer ? "running" : "completed",
+      created_at: time,
+      updated_at: time,
+      ended_at: null,
+      duration_seconds: null,
+      notes: null,
+      metadata: null,
+      value_real: null,
+      value_text: null,
+      ...item.payload
+    } as BabyEvent
   }
 }
 
-let syncing = false
+const syncing = new Set<string>()
 export async function flushPending(id: number, profileStamp: string) {
-  if (currentParent || syncing || !profileStamp) return
-  syncing = true
+  const key = id + ":" + profileStamp
+  if (currentParent || syncing.has(key) || !profileStamp) return
+  syncing.add(key)
   try {
-    for (const item of await pending(id,profileStamp)) {
-      if (id !== selectedBabyId || profileStamp !== stamp) return
-      await sendEntry(item)
-      await discard(item.id)
+    for (const item of await pending(id, profileStamp)) {
+      if (currentParent || id !== selectedBabyId || profileStamp !== stamp) return
+      if (item.localTimer || item.conflict) continue
+      try {
+        await sendEntry(item, true)
+        await discard(item.id)
+      } catch (error) {
+        if (!(error instanceof ApiError) || ![400, 404, 409, 422].includes(error.status)) throw error
+        await revise(item, { conflict: error.code || "invalid_payload" })
+      }
     }
-  } finally { syncing = false }
+  } finally {
+    syncing.delete(key)
+  }
 }
 
 const serverApi = {
   events: (params = new URLSearchParams()) => request<EventList>(`/api/events?${params}`),
-  running: () => request<BabyEvent[]>("/api/events/running"),
+  running: async () => {
+    const timers=await request<BabyEvent[]>("/api/events/running")
+    if(selectedBabyId && !currentParent && preferences(selectedBabyId).offline) {
+      cacheTimer(selectedBabyId,stamp,timers[0])
+    }
+    return timers
+  },
   stoolAlert: () => request<StoolAlert>("/api/alerts/stool"),
-  createEvent: addEntry,
-  startEvent: (type: EventType, metadata?: BabyEvent["metadata"]) => request<BabyEvent>("/api/events/start", {
-    method: "POST", headers: { "Idempotency-Key": requestId() },
-    body: JSON.stringify({ type, metadata })
-  }),
-  stopEvent: (id: number, notes?: string) => request<BabyEvent>(`/api/events/${id}/stop`, {
-    method: "POST",
-    body: JSON.stringify({ notes })
-  }),
+  createEvent: (payload: EventPayload) => addEntry(payload),
+  startEvent: (type: EventType, metadata?: BabyEvent["metadata"]) => addEntry({type,metadata},true),
+  stopEvent: (id: number, notes?: string, event?:BabyEvent) => event
+    ? addEntry({type:event.type,started_at:event.started_at,ended_at:new Date().toISOString(),notes},false,{id,expected:event.updated_at})
+    : request<BabyEvent>(`/api/events/${id}/stop`, {method:"POST",body:JSON.stringify({notes})}),
   updateEvent: (id: number, payload: Partial<BabyEvent>) => request<BabyEvent>(`/api/events/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload)
@@ -176,7 +248,7 @@ const serverApi = {
     method: "PUT",
     body: JSON.stringify({ completed })
   }),
-  validateDailyCare: (careTypes?: DailyCare["care_type"][]) => request<BabyEvent>("/api/routines/daily/validate", { method: "POST", body: JSON.stringify(careTypes ? { care_types: careTypes } : {}) })
+  validateDailyCare: (careTypes?: DailyCare["care_type"][]) => careTypes ? addEntry({type:"daily_care",metadata:{care_types:careTypes}}) : request<BabyEvent>("/api/routines/daily/validate", { method: "POST", body: JSON.stringify(careTypes ? { care_types: careTypes } : {}) })
 }
 
 export const api = isDemoMode ? demoApi : serverApi

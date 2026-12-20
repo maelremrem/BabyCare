@@ -81,7 +81,7 @@ export function ActionGrid({ babyId, canRepeatBottle=false, nextBreast, feedingT
     try {
       const entry = night ? await api.startEvent(type,{ sleep_kind:"night" }) : await api.startEvent(type)
       showSaved(entry,interpolate(t.actions.started, { label }),locale==="fr",onChanged)
-      await refreshAfterSave()
+      if (!entry.queued) await refreshAfterSave()
     } catch (error) {
       onTimerStartFailed?.()
       const message = localizedErrorMessage(error, t, t.common.actionImpossible)

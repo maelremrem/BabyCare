@@ -110,16 +110,22 @@ export function registerEventsRoutes(app, db) {
   app.post("/api/events/:id/stop", (request, response) => {
     const event = db.prepare("SELECT * FROM events WHERE id = ? AND baby_id = ?").get(request.params.id, activeBabyId(request))
     if (!event) return sendApiError(response, 404, "event_not_found")
-    if (event.status !== "running") return sendApiError(response, 409, "timer_already_completed")
-
-    const endedAt = nowIso()
+    const stop = request.get("X-Offline-Stop")
+    const stamp = request.get("X-Profile-Stamp")
+    if (stop && (!stamp || stamp !== db.prepare("SELECT created_at FROM babies WHERE id=?").get(request.babyId)?.created_at))
+      return sendApiError(response, 409, "baby_not_found")
+    if (event.status !== "running" || (stop && request.get("If-Unmodified-Since-Event") !== event.updated_at))
+      return sendApiError(response, 409, "timer_already_completed")
+    if (stop && (!Number.isFinite(Date.parse(stop)) || Date.parse(stop) < Date.parse(event.started_at) || Date.parse(stop) > Date.now()))
+      return sendApiError(response, 400, "invalid_date")
+    const endedAt = stop ? new Date(stop).toISOString() : nowIso()
     const duration = Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(event.started_at)) / 1000))
     const notes = request.body.notes === undefined ? event.notes : request.body.notes?.trim() || null
     db.prepare(`
       UPDATE events
       SET status = 'completed', ended_at = ?, duration_seconds = ?, notes = ?, updated_at = ?
       WHERE id = ?
-    `).run(endedAt, duration, notes, endedAt, event.id)
+    `).run(endedAt, duration, notes, nowIso(), event.id)
     response.json(parseEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(event.id)))
   })
 

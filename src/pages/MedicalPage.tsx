@@ -171,7 +171,7 @@ export function MedicalPage({ settings, refreshKey, onChanged, onEdit }: Medical
       const added = await api.createEvent({ type: measurementType, value_real: measurementValue, notes })
       showSaved(added,`${measurementLabels[measurementType]} · ${formatNumber(measurementValue, config.decimals, locale)} ${config.unit}`,locale==="fr",onChanged)
       setMeasurementType(null)
-      try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
+      if (!added.queued) try { await onChanged() } catch { toast.warning(t.ux.refreshError) }
     } catch (error) {
       setSaveError(localizedErrorMessage(error, t, t.medical.saveError))
     } finally {

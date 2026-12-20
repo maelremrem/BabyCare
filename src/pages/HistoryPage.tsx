@@ -157,7 +157,9 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
     setStatisticsEvents([])
     setStatisticsError("")
     if (rangeError) { setStatisticsLoading(false); return }
-    fetchAllEvents(params, controller.signal)
+    const statsParams = new URLSearchParams(params)
+    statsParams.set("sleep_overlap", "1")
+    fetchAllEvents(statsParams, controller.signal)
       .then((filteredEvents) => {
         if (active) setStatisticsEvents(filteredEvents)
       })
@@ -339,7 +341,7 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
       </section>
 
       {!rangeError && !statisticsError && !statisticsLoading && (
-        <DailySummary events={statisticsEvents} filtered={selectedTypes.length > 0 || caregiver !== "all" || Boolean(search.trim())} />
+        <DailySummary from={params.get("from") ?? undefined} to={params.get("to") ?? undefined} events={statisticsEvents} filtered={selectedTypes.length > 0 || caregiver !== "all" || Boolean(search.trim())} />
       )}
 
       <section aria-label={t.history.chartTitle} className="rounded-2xl border bg-card p-4 sm:p-5">

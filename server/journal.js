@@ -87,17 +87,21 @@ export function submitEvent(db, req, res, insert) {
         const prior = db.prepare("SELECT * FROM submissions WHERE baby_id=? AND request_id=?").get(id, key)
         if (prior) return prior.fingerprint === hash ? { id: prior.event_id, replay: true } : null
         if (
-          device &&
+          device && req.get("X-Confirm-Duplicate") !== "1" &&
           db
             .prepare(
               `SELECT 1 FROM submissions s JOIN events e ON e.id=s.event_id
         WHERE s.baby_id=? AND s.device<>? AND s.fingerprint=? AND s.submitted_at>?
         AND abs(julianday(e.started_at)-julianday(?))*86400 < 12`
             )
-            .get(id, device, hash, Date.now() - 12000, started_at || nowIso())
+            .get(id, device, hash, req.get("X-Offline-Replay") === "1" ? 0 : Date.now() - 12000, started_at || nowIso())
         )
           return null
       }
+      if (req.get("X-Offline-Replay") === "1" && req.body.ended_at &&
+          db.prepare(`SELECT 1 FROM events WHERE baby_id=? AND type IN ('nap','breast_left','breast_right')
+            AND started_at < ? AND (status='running' OR ended_at > ?)`).get(id, req.body.ended_at, started_at))
+        return { timerConflict: true }
       if (
         req.path.endsWith("/start") &&
         req.body.type === "nap" &&
@@ -117,6 +121,7 @@ export function submitEvent(db, req, res, insert) {
       return { id: eventId }
     })
     .immediate()
+  if (result?.timerConflict) return res.status(409).json({ code: "timer_overlap", error: "Overlapping timer" })
   if (result?.sleeping) return res.status(409).json({ code: "already_sleeping", error: "Already sleeping" })
   const event = result && db.prepare("SELECT * FROM events WHERE baby_id=? AND id=?").get(req.babyId, result.id)
   if (!event)

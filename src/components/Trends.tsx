@@ -1,3 +1,4 @@
+import { PeriodComparison } from "./PeriodComparison"
 import {DayChart} from "./DayChart"
 import { useMemo, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Download } from "lucide-react"
@@ -189,6 +190,7 @@ export function Trends({ events, now, babyId }: { events: BabyEvent[]; now: Date
         <p className="border-t pt-4 text-sm tabular-nums">
           {duration(daily.sleep)} · {daily.wakes} {fr ? "réveils" : "wake-ups"} · {daily.volume} ml
         </p>
+        <PeriodComparison events={events} now={now} offset={offset} />
         {estimate && (
           <div className="mt-4 rounded-xl bg-muted p-3 text-sm">
             {fr ? "Prochain biberon estimé" : "Estimated next bottle"} ·{" "}

@@ -32,9 +32,10 @@ test("summary groups local start days and excludes running timers and invalid da
     { ...bottle, status: "running" },
     { ...bottle, started_at: "invalid" }
   ])
-  expect(groups["2026-03-29"]).toHaveLength(1)
+  expect(groups["2026-03-29"]).toHaveLength(2)
   expect(groups["2026-03-28"]).toHaveLength(2)
-  expect(dailySummary("2026-03-28", groups["2026-03-28"], "fr", false)).toContain("1 h 30 min")
+  expect(dailySummary("2026-03-28", groups["2026-03-28"], "fr", false)).toContain("30 min")
+  expect(dailySummary("2026-03-29", groups["2026-03-29"], "fr", false)).toContain("1 h 00 min")
 })
 
 test("summary marks filtered results and never includes free text", () => {

@@ -1,10 +1,13 @@
+import { sleepSegments } from "./sleepSegments"
 import { formatDuration, formatTime, groupEventsByDay } from "@/lib/dates"
 import { getLocaleTag, messages, type SupportedLocale } from "@/lib/i18n"
 import { EVENT_LABELS, type BabyEvent, type EventType } from "@/lib/types"
 
-export function completedDays(events: BabyEvent[]) {
+export function completedDays(events: BabyEvent[], from?: string, to?: string) {
   return groupEventsByDay(
-    events.filter((event) => event.status === "completed" && Number.isFinite(Date.parse(event.started_at)))
+    sleepSegments(events, from, to).filter(
+      (event) => event.status === "completed" && Number.isFinite(Date.parse(event.started_at))
+    )
   )
 }
 
@@ -35,7 +38,7 @@ function metric(type: EventType, entries: BabyEvent[], locale: SupportedLocale) 
     )
       return ""
     return formatDuration(
-      entries.reduce((sum, entry) => sum + (entry.duration_seconds ?? 0), 0),
+      Math.round(entries.reduce((sum, entry) => sum + (entry.duration_seconds ?? 0), 0)),
       locale
     )
   }
