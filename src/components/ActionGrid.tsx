@@ -35,7 +35,7 @@ const activeBreastClass = "border-primary/50 text-primary"
 
 export function ActionGrid({ babyId, canRepeatBottle=false, nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
   const { locale, t } = useI18n()
-  const [prefs] = usePreferences(babyId)
+  const [prefs, change] = usePreferences(babyId)
   const [ago,setAgo] = useState(0)
   const repeat = useRef<ReturnType<typeof setTimeout> | null>(null)
   const repeated = useRef(false)
@@ -118,6 +118,9 @@ export function ActionGrid({ babyId, canRepeatBottle=false, nextBreast, feedingT
       <fieldset disabled={saving} className="min-w-0 space-y-3" aria-busy={saving}>
       <legend className="sr-only">{t.tracking.quickActions}</legend>
       <SortableTiles
+        customOrder={prefs.tiles}
+        visibleCount={prefs.visible}
+        onOrderChange={tiles => change({ tiles })}
         labels={{
           breast_left: t.actions.leftBreast, breast_right: t.actions.rightBreast,
           night: locale==="fr"?"Nuit":"Night", bottle: t.eventLabels.bottle, diaper: t.eventLabels.diaper, nap: t.eventLabels.nap,

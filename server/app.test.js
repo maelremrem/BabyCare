@@ -962,6 +962,13 @@ test("parent sign-in, enforced authorship, admin boundaries and session revocati
   const call=(path,method="GET",body)=>globalThis.fetch(base+"/api/"+path,{method,headers:{...json,Cookie:cookie,"X-Caregiver":"other","X-Baby-Id":"1"},body:JSON.stringify(body)})
   assert.equal((await (await call("auth/session")).json()).parent.name,"Zoé")
   assert.equal((await call("settings")).status,200)
+  const stamp=(await (await call("settings")).json()).profile_stamp
+  const headers={...json,Cookie:cookie,"X-Baby-Id":"1","X-Profile-Stamp":stamp,"X-Display-Owner":"0"}
+  const display=base+"/api/journal/display"
+  assert.equal((await globalThis.fetch(display,{headers})).status,409)
+  headers["X-Display-Owner"]=String(id)
+  assert.equal((await globalThis.fetch(display,{headers,method:"PUT",body:JSON.stringify({revision:0,data:displayData})})).status,200)
+  assert.deepEqual(await (await fetch(display,{headers:{"X-Profile-Stamp":stamp,"X-Display-Owner":"0"}})).json(),{revision:0,data:null})
   for(const [path,method] of [["database","DELETE"],["auth/password","PUT"],["auth/parents","GET"],["journal/keys","POST"],["journal/keys","GET"],["notifications/settings","GET"],["update","POST"],["babies/1","DELETE"]])
     assert.equal((await call(path,method)).status,403,path)
   const entry=await call("events","POST",{type:"bottle",value_real:120})
@@ -1163,3 +1170,29 @@ test("medical reminders are scoped, reject stale changes and never create medica
     })
     assert.equal((await dashboard()).reminders.length, 0)
   }))
+
+const displayData = {
+  order: ["breast", "bottle", "diaper", "sleep", "day", "next"], hidden: [], wide: ["day"],
+  tiles: ["nap", "diaper"], visible: 2, favorites: "90, 120", night: true, start: "20:00", end: "06:00"
+}
+
+test("display sync validates shared fields, baby scope and optimistic revisions", () => withServer(async base => {
+  const settings = await (await fetch(base+"/api/settings")).json()
+  const headers = {"Content-Type":"application/json","X-Profile-Stamp":settings.profile_stamp,"X-Display-Owner":"0"}
+  const url = base+"/api/journal/display"
+  const put = (revision, patch={}) => fetch(url,{headers, method:"PUT",body:JSON.stringify({revision,data:{...displayData,...patch}})})
+  assert.deepEqual(await (await fetch(url,{headers})).json(),{revision:0,data:null})
+  for(const patch of [{offline:true},{wall:true},{name:"A"},{hidden:["bad"]},{start:"24:00"},{tiles:["nap","nap"]},{visible:-2}])
+    assert.equal((await put(0,patch)).status,400)
+  assert.equal((await put(0)).status,200)
+  assert.equal((await put(0)).status,409)
+  assert.equal((await put(1,{visible:4})).status,200)
+  assert.equal((await put(1)).status,409)
+  assert.deepEqual(await (await fetch(url,{headers})).json(),{revision:2,data:{...displayData,visible:4}})
+  const other=await (await fetch(base+"/api/babies",{method:"POST",headers,body:JSON.stringify({baby_name:"Lou",feeding_type:"bottle"})})).json()
+  assert.ok(other.active_baby_id>1)
+  headers["X-Profile-Stamp"]="obsolete"
+  assert.equal((await put(0)).status,409)
+  headers["X-Profile-Stamp"]=other.profile_stamp
+  assert.deepEqual(await (await fetch(url,{headers})).json(),{revision:0,data:null})
+}))

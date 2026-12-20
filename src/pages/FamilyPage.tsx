@@ -29,7 +29,10 @@ import { Household, Logbook } from "@/components/Household"
 import { ContentLoading } from "@/components/ContentLoading"
 import type { AppSettings, BabyEvent } from "@/lib/types"
 
+import type { DisplaySync } from "@/hooks/useDisplaySync"
+
 interface Props {
+  displaySync?: DisplaySync
   settings: AppSettings
   connected: boolean
   refreshKey: number
@@ -48,7 +51,7 @@ const kinds = {
   reminder: Bell
 }
 
-export default function FamilyPage({ settings, connected, refreshKey, onChanged, onEdit }: Props) {
+export default function FamilyPage({ displaySync, settings, connected, refreshKey, onChanged, onEdit }: Props) {
   const { locale, t } = useI18n()
   const fr = locale === "fr"
   const id = settings.active_baby_id
@@ -139,7 +142,7 @@ export default function FamilyPage({ settings, connected, refreshKey, onChanged,
         </p>
       )}
       {tab === "prefs" ? (
-        <Household babyId={id} refreshKey={refreshKey} />
+        <Household displaySync={displaySync} babyId={id} refreshKey={refreshKey} />
       ) : tab === "log" ? (
         <Logbook refreshKey={refreshKey} onChanged={onChanged} />
       ) : busy ? (

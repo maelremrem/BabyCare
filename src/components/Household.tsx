@@ -2,9 +2,11 @@ import { Parents } from "./Parents"
 import { currentParent } from "@/lib/identity"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { ArrowUp, Expand, RotateCcw, Trash2 } from "lucide-react"
+import { DisplayControls } from './DisplayControls'
+import type { DisplaySync } from '@/hooks/useDisplaySync'
+import { ArrowDown, ArrowUp, Expand, RotateCcw, Trash2 } from "lucide-react"
 import { isDemoMode, journal } from "@/lib/api"
-import { usePreferences } from "@/lib/preferences"
+import { defaults, usePreferences } from "@/lib/preferences"
 import { useI18n } from "@/lib/i18n"
 import type { BabyEvent } from "@/lib/types"
 import { Button } from "./ui/button"
@@ -372,7 +374,7 @@ function Integrations({ refreshKey }: { refreshKey: number }) {
   )
 }
 
-export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: number }) {
+export function Household({ babyId, refreshKey, displaySync }: { displaySync?: DisplaySync; babyId: number; refreshKey: number }) {
   const { locale, t } = useI18n()
   const fr = locale === "fr"
   const [prefs, change] = usePreferences(babyId)
@@ -389,7 +391,8 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 text-sm">
-        <h3 className="font-semibold">{fr ? "Sur cet appareil" : "On this device"}</h3>
+        <h3 className="font-semibold">{fr ? "Affichage et préférences" : "Display and preferences"}</h3>
+        <DisplayControls fr={fr} sync={displaySync} prefs={prefs} change={change} />
         <label className="grid gap-1">
           {fr ? "Prénom du parent ou de la nounou" : "Caregiver name"}
           <Input maxLength={60} disabled={!!currentParent} value={currentParent?.name??prefs.name} onChange={(e) => change({ name: e.target.value })} />
@@ -418,7 +421,8 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
               <Input
                 key={key}
                 type="time"
-                aria-label={key}
+                aria-label={key === "start" ? (fr ? "Début de nuit" : "Night starts") : (fr ? "Fin de nuit" : "Night ends")}
+                onBlur={() => { if (!prefs[key]) change({ [key]: defaults[key] }) }}
                 value={prefs[key]}
                 onChange={(e) => change({ [key]: e.target.value })}
               />
@@ -446,10 +450,7 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
               : "Trusted device. Queue routine entries locally during outages until synced."}
           </label>
         )}
-        <label className="flex gap-2">
-          <input type="checkbox" checked={prefs.wall} onChange={(e) => change({ wall: e.target.checked })} />
-          {fr ? "Tablette murale · garder l’écran allumé" : "Wall tablet · keep awake"}
-        </label>
+        {prefs.night && prefs.start === prefs.end && <p role="status">{fr ? "Horaires identiques, mode automatique inactif." : "Matching times disable automatic mode."}</p>}
         {prefs.wall && (
           <Button
             variant="outline"
@@ -468,7 +469,7 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
         )}
         <h3 className="border-t pt-4 font-semibold">{fr ? "Cartes de l’accueil" : "Home cards"}</h3>
         {prefs.order.map((key, i) => (
-          <div className="flex items-center gap-2" key={key}>
+          <div className="flex flex-wrap items-center gap-2" key={key}>
             <label className="flex flex-1 items-center gap-2">
               <input
                 type="checkbox"
@@ -497,8 +498,21 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
             >
               <ArrowUp />
             </Button>
+            <Button size="icon" variant="ghost" disabled={i === prefs.order.length - 1}
+              aria-label={(fr ? "Descendre " : "Move down ") + labels[key]}
+              onClick={() => {
+                const order = [...prefs.order]
+                order.splice(i, 1)
+                order.splice(i + 1, 0, key)
+                change({ order })
+              }}>
+              <ArrowDown />
+            </Button>
           </div>
         ))}
+        <Button variant="outline" onClick={() => change({order: defaults.order, wide: defaults.wide, hidden: []})}>
+          <RotateCcw />{fr ? "Réinitialiser les cartes" : "Reset cards"}
+        </Button>
       </section>
       {!isDemoMode && <div className="grid gap-4"><Parents/>{!currentParent && <Integrations refreshKey={refreshKey} />}</div>}
     </div>
