@@ -63,10 +63,12 @@ export function PasswordSettings() {
       setConfirmation("")
       setSaved(true)
       setEnabled(!remove)
+      if(remove||!enabled)window.dispatchEvent(new Event("babycare-auth-required"))
       setOpen(false)
     } catch (reason) {
       const code = reason instanceof ApiError ? reason.code : null
       const errors: Record<string, string> = {
+        parents_exist: fr ? "Retirez les comptes des parents dans Famille → Réglages avant de supprimer la protection." : "Remove parent accounts in Family → Settings before disabling protection.",
         invalid_password: fr ? "Mot de passe actuel incorrect." : "Current password is incorrect.",
         password_managed: fr ? "Le mot de passe est défini par le serveur. Modifiez sa configuration pour le changer." : "This password is managed by the server. Update its configuration to change it.",
         invalid_new_password: fr ? "Utilisez au moins 6 caractères, sans espaces au début ou à la fin." : "Use at least 6 characters, without leading or trailing spaces.",

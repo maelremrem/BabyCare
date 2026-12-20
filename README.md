@@ -24,6 +24,10 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
+## BabyCare 0.10.0
+
+Create individual parent logins in **Family → Settings** after enabling the family password. Parents share all baby journals. Leave the username blank for family administration. The bell offers local and webhook filters with quiet hours. In **Family → Trends**, drag across the chart to inspect individual days. [Access and chart guide in French](docs/0.10.md).
+
 ## BabyCare 0.9.0
 
 Pair a BabyCare Mini with a dedicated key in **Family → Settings → Connected devices**. Firmware 1.4.0 supports bottles, diapers, sleep and remote settings.
@@ -366,6 +370,10 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
+
+## BabyCare 0.10.0
+
+[Configurer les comptes des parents, les filtres de notifications et les graphiques](docs/0.10.md). Pour administrer la famille, laisser le champ identifiant vide.
 
 ## BabyCare 0.9.0
 

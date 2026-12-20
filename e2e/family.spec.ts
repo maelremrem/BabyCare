@@ -1,10 +1,16 @@
 import { test, expect } from "@playwright/test"
 
-test.beforeEach(async ({ page }) => {
-  await page.request.post("/api/auth/session", {
+let familyCookies: Awaited<ReturnType<import("@playwright/test").BrowserContext["cookies"]>>
+test.beforeAll(async ({request})=>{
+  const session=await request.post("/api/auth/session", {
     headers: { "X-BabyCare-Request": "1" },
     data: { password: "testing-123" }
   })
+  expect(session.ok()).toBe(true)
+  familyCookies=(await request.storageState()).cookies
+})
+test.beforeEach(async ({page})=>{
+  await page.context().addCookies(familyCookies)
   const profile = await page.request.post("/api/babies", {
     headers: { "X-BabyCare-Request": "1" },
     data: { baby_name: "Lou", feeding_type: "bottle" }
@@ -131,4 +137,46 @@ test("pair, configure and revoke a Mini", async ({page})=>{
   await page.getByRole("button",{name:"Révoquer"}).click()
   await expect(page.getByText("Configurer le Mini")).toHaveCount(0)
   expect((await page.request.get("/api/v1/mini",{headers})).status()).toBe(401)
+})
+
+test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
+  const parent="Louise-"+info.project.name
+  const secret="testing-parent-123"
+  await page.getByRole("tab",{name:"Famille"}).click()
+  await page.getByRole("button",{name:"Réglages",exact:true}).click()
+  await page.getByLabel("Identifiant du parent").fill(parent)
+  await page.getByLabel("Mot de passe personnel").fill(secret)
+  await page.getByRole("button",{name:"Ajouter le parent"}).click()
+  await expect(page.getByText(parent,{exact:true})).toBeVisible()
+  const other=await browser.newContext({locale:"fr-FR",baseURL:"http://127.0.0.1:3217",viewport:page.viewportSize()!})
+  try{
+    const child=await other.newPage()
+    await child.goto("/")
+    await child.getByLabel(/Identifiant du parent/).fill(parent)
+    await child.getByLabel("Mot de passe",{exact:true}).fill(secret)
+    await child.getByRole("button",{name:"Se connecter"}).click()
+    await child.getByRole("tab",{name:"Famille"}).click()
+    await child.getByRole("button",{name:"Tendances",exact:true}).click()
+    await child.getByRole("button",{name:"90 j"}).click()
+    await child.getByLabel("Indicateur").selectOption("sleep")
+    const slider=child.getByRole("slider",{name:"Jour du graphique"})
+    await slider.press("ArrowLeft")
+    await expect(slider).toHaveValue("88")
+    await expect(child.getByRole("button",{name:"Jour suivant"})).toBeEnabled()
+    await child.getByRole("button",{name:/Notifications \(/}).click()
+    await child.getByText("Filtres sur cet appareil").click()
+    await child.getByLabel("Plage silencieuse").check()
+    await expect(child.getByLabel("Début",{exact:true})).toBeVisible()
+    await expect(child.getByText("Notifications externes")).toHaveCount(0)
+    await child.keyboard.press("Escape")
+    await child.getByRole("button",{name:"Réglages",exact:true}).click()
+    await expect(child.getByText("Compte connecté · "+parent)).toBeVisible()
+    await expect(child.getByText("Appareils associés")).toHaveCount(0)
+    await expect(child.getByRole("button",{name:"Ajouter le parent"})).toHaveCount(0)
+    page.once("dialog", dialog=>dialog.accept())
+    await page.getByRole("button",{name:"Retirer",exact:true}).first().click()
+    await expect(page.getByText(parent,{exact:true})).toHaveCount(0)
+    await child.reload()
+    await expect(child.getByRole("button",{name:"Se connecter"})).toBeVisible()
+  } finally {await other.close()}
 })

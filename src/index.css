@@ -256,3 +256,41 @@
 @media (max-width: 430px) {
   .app-navigation [data-slot="tabs-trigger"] { min-width: 0; font-size: clamp(0.55rem,2.65vw,0.7rem); padding-inline: 0; }
 }
+
+.day-overview [data-metric] {
+  --tone: var(--primary);
+  --wash: rgba(253, 150, 66, .09);
+  min-width: 0;
+}
+.day-overview [data-metric="bottle"], .day-overview [data-metric="breast"] {
+  --tone: #74c6ff;
+  --wash: rgba(66, 162, 240, .14);
+}
+.day-overview [data-metric="sleep"] {
+  --tone: #c1a6ff;
+  --wash: rgba(166, 119, 252, .14);
+}
+.day-overview [data-metric="day"] {
+  --tone: #6fdbbf;
+  --wash: rgba(48, 194, 149, .1);
+}
+.day-overview [data-metric] > div {
+  background: linear-gradient(115deg,var(--wash),transparent 90%),var(--card);
+  border-radius: 1.1rem;
+  box-shadow: none;
+  height: 100%;
+}
+.day-overview [data-metric] svg {
+  background: var(--wash);
+  color: var(--tone);
+  width: 2rem;
+  height: 2rem;
+  border-radius: .75rem;
+  padding: .4rem;
+}
+.day-overview [data-metric] .text-primary {color:var(--tone)}
+.day-overview [data-metric] p {overflow-wrap:anywhere}
+@media (max-width: 400px) {
+  .day-overview [data-metric] svg {width:1.55rem;height:1.55rem;padding:.25rem}
+  .day-overview [data-metric] > div > div {gap:.4rem;padding-inline:.6rem}
+}

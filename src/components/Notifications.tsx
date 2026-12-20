@@ -1,3 +1,6 @@
+import {accepts,validFilter,type NoticeFilter} from "../../server/notice-filter"
+import {NoticeOptions} from "./NoticeOptions"
+import { currentParent } from "@/lib/identity"
 import { useEffect, useRef, useState } from 'react'
 import { Bell, ExternalLink, BrushCleaning } from 'lucide-react'
 import { isDemoMode, notificationsApi, subscribeToServerChanges, type NotificationAction, type WebhookSettings } from '@/lib/api'
@@ -11,19 +14,27 @@ const READ_KEY = 'babycare-notifications-read-v1'
 
 const guide = 'https://github.com/maelremrem/BabyCare/blob/main/docs/notifications.md'
 
+function loadFilter(key:string):NoticeFilter{
+ try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(validFilter(saved))return saved}catch{/* optional storage */}
+ return {muted:[],quiet:false,from:"22:00",to:"07:00"}
+}
+
 export function Notifications() {
   const { locale, t } = useI18n()
   const fr = locale === 'fr'
+  const suffix=currentParent?"-parent-"+currentParent.id:""
+  const filterKey="babycare.notifications"+suffix
+  const [filter,setFilter]=useState(()=>loadFilter(filterKey))
   const [open, setOpen] = useState(false)
   const [readId, setReadId] = useState(() => {
     try {
-      const stored = Number(localStorage.getItem(READ_KEY))
+      const stored = Number(localStorage.getItem(READ_KEY+suffix))
       return Number.isSafeInteger(stored) && stored > 0 ? stored : 0
     } catch { return 0 }
   })
   const [clearedId, setClearedId] = useState(() => {
     try {
-      const stored = Number(localStorage.getItem(CLEARED_KEY))
+      const stored = Number(localStorage.getItem(CLEARED_KEY+suffix))
       return Number.isSafeInteger(stored) && stored > 0 ? stored : 0
     } catch { return 0 }
   })
@@ -42,9 +53,9 @@ export function Notifications() {
       const now = new Date().toISOString()
       since.current = now
       try {
-        const previous = localStorage.getItem('babycare-last-connection-v1')
+        const previous = localStorage.getItem('babycare-last-connection-v1'+suffix)
         if (previous && Number.isFinite(Date.parse(previous))) since.current = previous
-        localStorage.setItem('babycare-last-connection-v1', now)
+        localStorage.setItem('babycare-last-connection-v1'+suffix, now)
       } catch { /* The current connection remains usable without storage. */ }
     }
     const refresh = () => {
@@ -54,7 +65,7 @@ export function Notifications() {
     refresh()
     const unsubscribe = subscribeToServerChanges(refresh)
     return () => { active = false; unsubscribe() }
-  }, [fr])
+  }, [fr,suffix])
 
   useEffect(() => {
     if (!external || isDemoMode) return
@@ -69,14 +80,14 @@ export function Notifications() {
     const latest = Math.max(...actions.map(action => action.id))
     if (latest <= readId) return
     setReadId(latest)
-    try { localStorage.setItem(READ_KEY, String(latest)) } catch { /* Keep read state for this session. */ }
-  }, [open, actions, readId])
+    try { localStorage.setItem(READ_KEY+suffix, String(latest)) } catch { /* Keep read state for this session. */ }
+  }, [open, actions, readId,suffix])
 
-  const visibleActions = actions.filter(action => action.id > clearedId)
+  const visibleActions = actions.filter(action => action.id > clearedId && accepts(filter,action.event_type,new Date(action.created_at)))
   function clearNotifications() {
     const latest = Math.max(clearedId, ...visibleActions.map(action => action.id))
     setClearedId(latest)
-    try { localStorage.setItem(CLEARED_KEY, String(latest)) } catch { /* Keep cleared state for this session. */ }
+    try { localStorage.setItem(CLEARED_KEY+suffix, String(latest)) } catch { /* Keep cleared state for this session. */ }
   }
 
   const unreadCount = open ? 0 : visibleActions.filter(action => action.id > readId).length
@@ -105,7 +116,8 @@ export function Notifications() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Notifications</DialogTitle><DialogDescription>{fr ? 'Les dernières actions depuis votre précédente connexion sur ce navigateur (100 maximum).' : 'Latest actions since your previous connection in this browser (up to 100).'}</DialogDescription></DialogHeader>
-        <Button variant="outline" onClick={() => { setOpen(false); setExternal(true); setConfig(null); setConfigError(''); setMessage('') }}><ExternalLink />{fr ? 'Notifications externes' : 'External notifications'}</Button>
+        <NoticeOptions filter={filter} onChange={next=>{setFilter(next);try{localStorage.setItem(filterKey,JSON.stringify(next))}catch{/* optional */}}}/>
+        {!currentParent && <Button variant="outline" onClick={() => { setOpen(false); setExternal(true); setConfig(null); setConfigError(''); setMessage('') }}><ExternalLink />{fr ? 'Notifications externes' : 'External notifications'}</Button>}
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">{fr ? 'Dernières actions' : 'Latest actions'}</p>
           <Button type="button" variant="ghost" disabled={!visibleActions.length} onClick={clearNotifications}
@@ -131,6 +143,7 @@ export function Notifications() {
         {isDemoMode ? <p>{fr ? 'Disponible sur votre installation BabyCare.' : 'Available on your BabyCare installation.'}</p> : config ? <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save() }}>
           <fieldset disabled={busy} className="space-y-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.enabled} onChange={event => setConfig({ ...config, enabled: event.target.checked })} />{fr ? 'Activer les notifications' : 'Enable notifications'}</label>
+            <NoticeOptions external filter={config.filter} onChange={filter=>setConfig({...config,filter})}/>
             <label className="block space-y-1 text-sm"><span>{fr ? 'Service' : 'Provider'}</span><select className="h-11 w-full rounded-md border bg-background px-3" value={config.provider} onChange={event => setConfig({ ...config, provider: event.target.value as WebhookSettings['provider'], token: '', hasToken: false })}><option value="ntfy">ntfy</option><option value="gotify">Gotify</option><option value="json">JSON</option></select></label>
             <label className="block space-y-1 text-sm"><span>URL webhook</span><Input type="url" required={config.enabled} value={config.url} placeholder={config.provider === 'ntfy' ? 'https://ntfy.sh/babycare-topic' : 'https://gotify.example.com/message'} onChange={event => setConfig({ ...config, url: event.target.value, token: '', hasToken: false })} /></label>
             <label className="block space-y-1 text-sm"><span>{fr ? 'Jeton' : 'Token'}</span><Input type="password" autoComplete="new-password" value={config.token ?? ''} placeholder={config.hasToken ? (fr ? 'Jeton enregistré (inchangé si vide)' : 'Saved token (unchanged if empty)') : (config.provider === 'gotify' ? 'Application token' : 'Access token (optionnel)')} onChange={event => setConfig({ ...config, token: event.target.value || undefined })} /></label>

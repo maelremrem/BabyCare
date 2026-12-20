@@ -1,3 +1,4 @@
+import { currentParent } from "@/lib/identity"
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { QueueStatus } from "@/components/QueueStatus"
 import { usePreferences } from "@/lib/preferences"
@@ -140,7 +141,7 @@ export default function App() {
           {...controls}
           hasRunningTimer={running.length > 0}
         />
-        {!isDemoMode && <QueueStatus key={settings.active_baby_id} id={settings.active_baby_id} stamp={settings.profile_stamp || ""} connected={connected} />}
+        {!isDemoMode && !currentParent && <QueueStatus key={settings.active_baby_id} id={settings.active_baby_id} stamp={settings.profile_stamp || ""} connected={connected} />}
         {!connected && <p role="status" className="px-4 py-2 text-center text-sm text-amber-600">{locale === "fr" ? "Connexion interrompue. Les données seront actualisées à la reconnexion." : "Connection lost. Data will refresh when reconnected."}</p>}
         <Tabs value={activeTab} onValueChange={navigate} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-6 sm:px-6">
           <div className="app-navigation z-40 bg-background/95 px-3 backdrop-blur-xl sm:-mx-6 sm:px-6">

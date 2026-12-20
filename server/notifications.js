@@ -1,3 +1,4 @@
+import { accepts, validFilter } from "./notice-filter.js"
 import { notificationContext, notificationDevice } from './notification-context.js'
 
 const defaults = { enabled: false, provider: 'ntfy', url: '', token: '' }
@@ -13,7 +14,9 @@ export function validateWebhook(body, previous = defaults) {
     if (body.provider === 'gotify' && !url.pathname.endsWith('/message')) throw new Error('invalid')
   }
   if (body.enabled && body.provider === 'gotify' && !token) throw new Error('invalid')
-  return { enabled: body.enabled, provider: body.provider, url: body.url, token }
+  const filter=body.filter??previous.filter
+  if(filter!==undefined&&!validFilter(filter))throw Error("Invalid filter")
+  return { enabled: body.enabled, provider: body.provider, url: body.url, token, ...(filter?{filter:{muted:filter.muted,quiet:filter.quiet,from:filter.from,to:filter.to}}:{}) }
 }
 
 export async function sendWebhook(config, message, fetcher = fetch, event = null) {
@@ -46,7 +49,7 @@ export function installNotifications(app, db, routes = app) {
     END;`)
   }
   const read = () => JSON.parse(db.prepare("SELECT value FROM app_settings WHERE key = 'external_notifications'").get()?.value || JSON.stringify(defaults))
-  const publicConfig = config => ({ enabled: config.enabled, provider: config.provider, url: config.url, hasToken: Boolean(config.token) })
+  const publicConfig = config => ({ enabled: config.enabled, provider: config.provider, url: config.url, hasToken: Boolean(config.token),filter:config.filter })
   let cursor = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM notification_actions').get().id
   let pending = 0
   app.use('/api', (request, response, next) => {
@@ -58,6 +61,7 @@ export function installNotifications(app, db, routes = app) {
       if (!config.enabled) return
       const labels = { created: 'Action ajoutée', started: 'Minuteur démarré', stopped: 'Minuteur terminé', updated: 'Action modifiée', deleted: 'Action supprimée' }
       for (const row of rows) {
+        if (!accepts(config.filter,row.event_type,new Date(row.created_at))) continue
         if (pending >= 20) break
         pending++
         sendWebhook(config, `${row.baby_name || 'Bébé'} : ${labels[row.action]} (${row.event_type})`, fetch, { baby_id:row.baby_id, type:row.event_type, action:row.action, created_at:row.created_at }).catch(() => console.warn('BabyCare: échec de notification externe')).finally(() => { pending-- })

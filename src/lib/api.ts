@@ -1,3 +1,4 @@
+import { currentParent } from "@/lib/identity"
 import { discard, enqueue, pending, requestId, type Submission } from "./outbox"
 import { preferences } from "./preferences"
 import { getDeviceId } from "./device"
@@ -104,7 +105,7 @@ async function addEntry(payload: EventPayload) {
     if (revision !== contextRevision) throw new DOMException("Profile changed", "AbortError")
     return event
   } catch (error) {
-    if (!(error instanceof TypeError) || !prefs.offline || !stamp || revision !== contextRevision ||
+    if (currentParent || !(error instanceof TypeError) || !prefs.offline || !stamp || revision !== contextRevision ||
         !["bottle","diaper","observation","clothes_change","food","milestone","handover","pump_left","pump_right","nap"].includes(payload.type)) throw error
     await enqueue(item)
     const time = new Date(created).toISOString()
@@ -114,7 +115,7 @@ async function addEntry(payload: EventPayload) {
 
 let syncing = false
 export async function flushPending(id: number, profileStamp: string) {
-  if (syncing || !profileStamp) return
+  if (currentParent || syncing || !profileStamp) return
   syncing = true
   try {
     for (const item of await pending(id,profileStamp)) {
@@ -229,6 +230,7 @@ export interface NotificationAction {
   created_at: string
 }
 export interface WebhookSettings {
+  filter?: import("../../server/notice-filter").NoticeFilter
   enabled: boolean
   provider: 'ntfy' | 'gotify' | 'json'
   url: string

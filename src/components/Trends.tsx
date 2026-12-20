@@ -1,3 +1,4 @@
+import {DayChart} from "./DayChart"
 import { useMemo, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { midnight, periodStats, sleepSpans, nextBottle } from "../../server/metrics.js"
@@ -48,8 +49,18 @@ export function Trends({ events, now, babyId }: { events: BabyEvent[]; now: Date
   const yesterday = midnight(day, -1)
   const date = (d: Date) => d.toLocaleDateString(localeTag, { day: "numeric", month: "short" })
   const labels = [t.ux.sleep, fr ? "Repas" : "Meals", t.tracking.diaper, t.tabs.care, fr ? "Santé" : "Health"]
-  const daily = periodStats(events, day, midnight(day, 1), now)
-  const estimate = nextBottle(events, now)
+  const nearby=useMemo(()=>{
+    const from=+midnight(now,offset-1), end=+midnight(now,offset+1)
+    return events.filter(event=>{
+      const start=Date.parse(event.started_at)
+      if(start>=end)return false
+      if(start>=from)return true
+      return event.type==="nap"&&(event.status==="running"||
+        (event.ended_at? Date.parse(event.ended_at):start+(event.duration_seconds||0)*1000)>=from)
+    })
+  },[events, now, offset])
+  const daily = periodStats(nearby, day, midnight(day, 1), now)
+  const estimate = useMemo(()=>nextBottle(events, now),[events,now])
   const [current, previous] = useMemo(
     () =>
       [0, 1].map((n) => periodStats(events, midnight(now, 1 - days * (n + 1)), midnight(now, 1 - days * n), now)),
@@ -154,7 +165,7 @@ export function Trends({ events, now, babyId }: { events: BabyEvent[]; now: Date
             >
               {(compare ? [day, yesterday] : [day]).map((d, j) => (
                 <div key={j} className="relative h-3" style={{ opacity: j ? 0.42 : 1 }}>
-                  {stripe(events, d, now, i).map((mark, k) => (
+                  {stripe(nearby, d, now, i).map((mark, k) => (
                     <span
                       key={k}
                       title={date(d) + " · " + formatTime(mark.time, locale)}
@@ -197,12 +208,13 @@ export function Trends({ events, now, babyId }: { events: BabyEvent[]; now: Date
               className="flex-1"
               key={d}
               variant={days === d ? "default" : "outline"}
-              onClick={() => setDays(d)}
+              onClick={() => {setDays(d); if(offset<=-d)setOffset(0)}}
             >
               {d} {fr ? "j" : "d"}
             </Button>
           ))}
         </div>
+        <DayChart events={events} days={days} now={now} offset={offset} select={setOffset}/>
         <table className="mt-4 w-full text-left text-xs tabular-nums sm:text-sm">
           <thead className="text-muted-foreground">
             <tr>

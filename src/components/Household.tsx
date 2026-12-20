@@ -1,3 +1,5 @@
+import { Parents } from "./Parents"
+import { currentParent } from "@/lib/identity"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { ArrowUp, Expand, RotateCcw, Trash2 } from "lucide-react"
@@ -390,7 +392,7 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
         <h3 className="font-semibold">{fr ? "Sur cet appareil" : "On this device"}</h3>
         <label className="grid gap-1">
           {fr ? "Prénom du parent ou de la nounou" : "Caregiver name"}
-          <Input maxLength={60} value={prefs.name} onChange={(e) => change({ name: e.target.value })} />
+          <Input maxLength={60} disabled={!!currentParent} value={currentParent?.name??prefs.name} onChange={(e) => change({ name: e.target.value })} />
         </label>
         <label className="grid gap-1">
           {fr
@@ -431,7 +433,7 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
           />
           {fr ? "Rappels dans l’application" : "In-app reminders"}
         </label>
-        {!isDemoMode && (
+        {!isDemoMode && !currentParent && (
           <label className="flex items-start gap-2">
             <input
               className="mt-1"
@@ -498,7 +500,7 @@ export function Household({ babyId, refreshKey }: { babyId: number; refreshKey: 
           </div>
         ))}
       </section>
-      {!isDemoMode && <Integrations refreshKey={refreshKey} />}
+      {!isDemoMode && <div className="grid gap-4"><Parents/>{!currentParent && <Integrations refreshKey={refreshKey} />}</div>}
     </div>
   )
 }

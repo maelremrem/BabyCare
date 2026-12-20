@@ -40,7 +40,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   const notifications = express.Router()
   installNotifications(app, db, notifications)
   registerIntegrations(app, db, broadcastChange)
-  if (auth) installAuth(app, auth)
+  if (auth) installAuth(app, auth, db)
   app.use("/api", attachCaregiver)
   app.use("/api", (request, response, next) => {
     response.setHeader("Cache-Control", "no-store")
@@ -149,6 +149,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   app.delete("/api/database", async (request, response) => {
     await backupDatabase(db)
     const reset = db.transaction(() => {
+      if (auth) db.prepare("DELETE FROM parent_accounts").run()
       db.prepare("DELETE FROM bath_checks").run()
       db.prepare("DELETE FROM bath_sessions").run()
       db.prepare("DELETE FROM daily_care_validations").run()
@@ -164,6 +165,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
       saveSetting(db, "active_baby_id", String(baby.lastInsertRowid))
     })
     reset()
+    auth?.revokeParents()
     response.status(204).end()
   })
 
