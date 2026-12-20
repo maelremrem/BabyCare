@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { calendarLabels, categories, parseCalendarTime } from "@/lib/medicalCalendar"
 import { messages } from "@/lib/i18n"
 import { EVENT_LABELS, type EventPayload, type EventType } from "@/lib/types"
 import { Input } from "./ui/input"
@@ -21,6 +22,7 @@ export function OfflineForm({
   fr: boolean
   save: (payload: EventPayload, timer?: boolean) => Promise<boolean>
 }) {
+  const labels = calendarLabels[fr ? "fr" : "en"]
   const t = messages[fr ? "fr" : "en"]
   const [type, setType] = useState<EventType>("temperature")
   const [error, setError] = useState(false)
@@ -71,7 +73,12 @@ export function OfflineForm({
     if (type === "nap") meta.sleep_kind = get("night") ? "night" : "nap"
     if (type === "diaper") meta.diaper_type = get("kind")
     if (type === "regurgitation") meta.amount = get("kind")
-    if (type === "reminder") meta.due = new Date(get("due")).toISOString()
+    if (type === "reminder") {
+      const due = parseCalendarTime(get("due"))
+      if (!due) { setError(true); return }
+      meta.due = due
+      if (get("medical_kind")) meta.medical_kind = get("medical_kind")
+    }
     if (type === "medication") meta.dose = get("dose")
     if (type === "food") {
       meta.allergen = get("allergen")
@@ -152,6 +159,12 @@ export function OfflineForm({
             <Input name="reaction" placeholder={fr ? "Réaction" : "Reaction"} />
           </>
         )}
+        {type === "reminder" && <label>{labels.category}
+          <select className={style} name="medical_kind">
+            <option value="">{t.eventLabels.reminder}</option>
+            {categories.map(category => <option key={category} value={category}>{labels[category]}</option>)}
+          </select>
+        </label>}
         {type === "reminder" && (
           <label>
             {fr ? "Échéance" : "Due"}

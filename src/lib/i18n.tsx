@@ -440,7 +440,7 @@ const fr = {
   },
   medical: {
     title: "Suivi médical",
-    description: "Évolution du poids et de la taille.",
+    description: "Calendrier, poids et taille.",
     weightChart: "Courbe de poids",
     heightChart: "Courbe de taille",
     missingProfile: "Renseignez la date de naissance et le sexe dans les paramètres pour afficher les zones de référence OMS.",
@@ -501,6 +501,7 @@ const fr = {
     invalid_bottle_quantity: "La quantité du biberon doit être comprise entre 1 et 1000 ml.",
     invalid_duration: "La durée doit être un nombre positif.",
     not_timer_event: "Cette action ne peut pas être chronométrée.",
+    event_changed: "Cette entrée a changé sur un autre appareil. Rouvrez-la avant de continuer.",
     event_not_found: "Événement introuvable.",
     timer_already_completed: "Ce chrono est déjà terminé.",
     incomplete_daily_care: "Terminez la checklist avant de valider les soins.",
@@ -965,7 +966,7 @@ const en: Messages = {
   },
   medical: {
     title: "Medical tracking",
-    description: "Weight and height trends.",
+    description: "Calendar, weight and height.",
     weightChart: "Weight curve",
     heightChart: "Height curve",
     missingProfile: "Enter the birth date and sex in settings to show WHO reference ranges.",
@@ -1026,6 +1027,7 @@ const en: Messages = {
     invalid_bottle_quantity: "Bottle quantity must be between 1 and 1000 ml.",
     invalid_duration: "Duration must be a positive number.",
     not_timer_event: "This action cannot be timed.",
+    event_changed: "This entry changed on another device. Reopen it before continuing.",
     event_not_found: "Event not found.",
     timer_already_completed: "This timer is already finished.",
     incomplete_daily_care: "Finish the checklist before validating care.",

@@ -211,8 +211,9 @@ const serverApi = {
   stopEvent: (id: number, notes?: string, event?:BabyEvent) => event
     ? addEntry({type:event.type,started_at:event.started_at,ended_at:new Date().toISOString(),notes},false,{id,expected:event.updated_at})
     : request<BabyEvent>(`/api/events/${id}/stop`, {method:"POST",body:JSON.stringify({notes})}),
-  updateEvent: (id: number, payload: Partial<BabyEvent>) => request<BabyEvent>(`/api/events/${id}`, {
+  updateEvent: (id: number, payload: Partial<BabyEvent>, expected?: string) => request<BabyEvent>(`/api/events/${id}`, {
     method: "PATCH",
+    headers: expected ? { "If-Unmodified-Since-Event": expected } : {},
     body: JSON.stringify(payload)
   }),
   deleteEvent: (id: number, expected?: string) => request<void>(`/api/events/${id}`, { method: "DELETE", headers: expected ? { "If-Unmodified-Since-Event": expected } : {} }),

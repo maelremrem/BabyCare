@@ -282,6 +282,47 @@ test("stop a server timer after an offline reload and compare weeks", async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+test("plan a vaccine, review a treatment and reopen a medical reminder", async ({ page }) => {
+  await page.getByRole("tab", { name: "Croissance" }).click()
+  const calendar = page.getByRole("region", { name: "Calendrier médical" })
+  const button = (name: string) => calendar.getByRole("button", { name, exact: true })
+  await button("Afficher le calendrier").click()
+  await button("Mois suivant").click()
+  await button("Mois précédent").click()
+  for (const [kind, title, detail] of [
+    ["appointment", "Consultation", "Lieu ou praticien"],
+    ["vaccine", "Vaccin A", "Dose ou numéro de lot"],
+    ["treatment", "Contrôle", "Consignes de l’ordonnance"]
+  ]) {
+    await button("Ajouter au calendrier").click()
+    await calendar.getByRole("combobox", { name: "Catégorie", exact: true }).selectOption(kind)
+    await calendar.getByLabel("Intitulé").fill(title)
+    await calendar.getByLabel(detail).fill("Test " + kind)
+    await calendar.getByLabel("Date et heure").fill("2028-02-29T10:15")
+    await button("Enregistrer le rappel").click()
+    await expect(calendar.getByRole("article").filter({ hasText: title })).toBeVisible()
+  }
+  await calendar.getByRole("combobox", { name: "Toutes les catégories" }).selectOption("vaccine")
+  await expect(calendar.getByRole("article")).toHaveCount(1)
+  await expect(calendar.getByText("Test vaccine")).toBeVisible()
+  await button("Clôturer le rappel").click()
+  await expect(calendar.getByText(/Clôturé/)).toBeVisible()
+  await button("Rouvrir").click()
+  await expect(button("Clôturer le rappel")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await button("Aujourd’hui").click()
+  await calendar.getByRole("button", { name: /Prochain rappel/ }).click()
+  await expect(calendar.getByText("Test vaccine")).toBeVisible()
+  await button("Ajouter au calendrier").click()
+  await calendar.getByLabel("Intitulé").fill("Vaccin B")
+  await calendar.getByLabel("Date et heure").fill("2024-02-29T11:00")
+  await calendar.getByLabel("Vaccination effectuée").check()
+  await button("Enregistrer la vaccination").click()
+  const given = calendar.getByRole("article").filter({ hasText: "Vaccin B" })
+  await expect(given).toContainText("Vaccination effectuée")
+  await expect(given.getByRole("button", { name: "Rouvrir" })).toHaveCount(0)
+})
+
 test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
   const parent="Louise-"+info.project.name
   const secret="testing-parent-123"
