@@ -1,6 +1,7 @@
 import { currentParent } from "@/lib/identity"
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { QueueStatus } from "@/components/QueueStatus"
+import { useDisplaySync } from "@/hooks/useDisplaySync"
 import { usePreferences } from "@/lib/preferences"
 import { useDashboard } from "@/hooks/useDashboard"
 import { BookOpen, ClipboardCheck, History, LayoutDashboard, Stethoscope } from "lucide-react"
@@ -44,6 +45,7 @@ export default function App() {
   const { events, running, loading, refresh } = useEvents()
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [prefs] = usePreferences(settings.active_baby_id)
+  const displaySync = useDisplaySync(settings.active_baby_id, settings.profile_stamp || "", prefs)
   const { activateVideoFallback, deactivateVideoFallback, controls } = useDisplay(running.length>0,prefs.wall)
   const refreshGeneration = useRef(0)
   const [connected, setConnected] = useState(true)
@@ -185,7 +187,7 @@ export default function App() {
           </TabsContent>
           <TabsContent value="family" className="mt-5 min-w-0">
             <Suspense fallback={<ContentLoading label={t.loading.appText} />}>
-              <FamilyPage key={settings.active_baby_id} settings={settings} connected={connected} refreshKey={refreshKey} onChanged={refreshAll} onEdit={setEditing} />
+              <FamilyPage displaySync={displaySync} key={settings.active_baby_id} settings={settings} connected={connected} refreshKey={refreshKey} onChanged={refreshAll} onEdit={setEditing} />
             </Suspense>
           </TabsContent>
           <TabsContent value="history" className="mt-5">

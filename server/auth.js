@@ -186,7 +186,7 @@ export function installAuth(app, auth, db) {
     const allowed = read
       ? /^\/(settings|version|changes|notifications|events|alerts|routines|baths|export|journal|update\/status)(\/|$)/
       : /^\/(events|routines|baths|journal\/log)(\/|$)/
-    if (path === "/babies/active" && req.method === "PUT") {
+    if (["/babies/active", "/journal/display"].includes(path) && req.method === "PUT") {
       req.parent = parent
       return next()
     }

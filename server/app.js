@@ -1,3 +1,4 @@
+import { registerDisplay } from "./display.js"
 import { attachCaregiver, registerJournal } from "./journal.js"
 import { registerIntegrations, registerKeyManagement } from "./integrations.js"
 import { registerReports } from "./reports.js"
@@ -145,6 +146,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   })
 
   registerProfileRoutes(app,db)
+  registerDisplay(app,db)
 
   app.delete("/api/database", async (request, response) => {
     await backupDatabase(db)

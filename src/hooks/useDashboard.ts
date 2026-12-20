@@ -56,10 +56,14 @@ export function useDashboard(id: number, refreshKey: number, prefs: Preferences,
         }
       }
     }
+    document.documentElement.dataset.display = prefs.wall ? "wall" : prefs.compact ? "compact" : "standard"
+    document.addEventListener("visibilitychange", tick)
     tick()
     const timer = setInterval(tick, 30000)
     return () => {
       clearInterval(timer)
+      document.removeEventListener("visibilitychange", tick)
+      delete document.documentElement.dataset.display
       document.documentElement.classList.remove("night-mode")
     }
   }, [prefs, id, dashboard])

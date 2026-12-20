@@ -24,6 +24,10 @@ BabyCare is designed for parents and caregivers sharing baby care inside the sam
 > [!IMPORTANT]
 > [Quick start for mini PCs, Raspberry Pi and Windows](quickstart/README.md#english) generates a local password. Standard installations without an existing password or environment configuration start with authentication disabled. Set a family password before allowing network access. See [authentication and backups](docs/operations.md).
 
+## BabyCare 0.17.0
+
+In **Family → Settings**, choose a display profile, customize cards and shortcuts, or override night mode for one hour. Optional sync shares layout, favorite volumes and night schedules per baby and account. The display profile stays local. [Guide in French](docs/0.17.md).
+
 ## BabyCare 0.15.0
 
 Open **Growth → Show calendar** for appointments, vaccines and treatments. Select a date and choose **Add to calendar**. Use **Vaccination given** only for a past vaccination. Closing a reminder does not record medication. Log doses in **Family → Journal**. The calendar displays those entries on the date taken. [Calendar guide in French](docs/0.15.md).
@@ -386,6 +390,10 @@ BabyCare s’adresse principalement aux parents et aux personnes qui participent
 
 > [!IMPORTANT]
 > Le [démarrage rapide pour mini-PC, Raspberry Pi et Windows](quickstart/README.md) génère un mot de passe local. Les installations classiques sans mot de passe existant ni configuration démarrent en accès libre. Définir un mot de passe familial avant toute ouverture réseau. Voir [connexion et sauvegardes](docs/operations.md).
+
+## BabyCare 0.17.0
+
+Dans **Famille → Réglages**, choisis un profil d’affichage, organise les cartes et raccourcis ou force le mode jour ou nuit pendant une heure. La synchronisation facultative conserve un accueil par bébé et par compte. [Guide de personnalisation](docs/0.17.md).
 
 ## BabyCare 0.15.0
 

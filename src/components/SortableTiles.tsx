@@ -21,7 +21,7 @@ function readOrder(): string[] {
   } catch { return [] }
 }
 
-export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} }: { primary: ReactNode; secondary: ReactNode; secondaryLabel: string; labels?: Record<string, string> }) {
+export function SortableTiles({ customOrder, visibleCount, onOrderChange, primary, secondary, secondaryLabel, labels = {} }: { customOrder?: string[]; visibleCount?: number; onOrderChange?: (order: string[]) => boolean; primary: ReactNode; secondary: ReactNode; secondaryLabel: string; labels?: Record<string, string> }) {
   const { locale } = useI18n()
   const copy = locale === "fr" ? {
     edit: "Réorganiser", done: "Terminé", hint: "Réorganisez vos actions favorites.",
@@ -34,7 +34,8 @@ export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} 
     error: "The order is kept for this session, but this device’s storage is unavailable.",
     move: "Move", position: "Position"
   }
-  const [order, setOrder] = useState(readOrder)
+  const [localOrder, setOrder] = useState(readOrder)
+  const order = customOrder ?? localOrder
   const [editing, setEditing] = useState(false)
   const [dragging, setDragging] = useState<string | null>(null)
   const [storageError, setStorageError] = useState(false)
@@ -44,6 +45,7 @@ export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} 
   const root = useRef<HTMLDivElement>(null)
   const suppressClick = useRef(false)
   const main = tiles(primary)
+  const count = visibleCount || main.length
   const all = [...main, ...tiles(secondary)]
   const byId = new Map(all.map(tile => [tile.id, tile]))
   const ids = [...order.filter(id => byId.has(id)), ...all.map(tile => tile.id).filter(id => !order.includes(id))]
@@ -62,9 +64,12 @@ export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} 
     next.splice(to, 0, id)
     // Keep hidden feeding actions so switching feeding mode does not lose preferences.
     const saved = [...next, ...order.filter(key => !byId.has(key))]
-    setOrder(saved)
-    try { localStorage.setItem(TILE_ORDER_KEY, JSON.stringify(saved)); setStorageError(false) }
+    if (onOrderChange) setStorageError(!onOrderChange(saved))
+    else {
+        setOrder(saved)
+      try { localStorage.setItem(TILE_ORDER_KEY, JSON.stringify(saved)); setStorageError(false) }
     catch { setStorageError(true) }
+    }
     setAnnouncement(`${copy.position} ${to + 1} / ${next.length}`)
   }
 
@@ -137,11 +142,11 @@ export function SortableTiles({ primary, secondary, secondaryLabel, labels = {} 
     {storageError && <p role="alert" className="text-sm text-destructive">{copy.error}</p>}
     <p role="status" className="sr-only">{announcement}</p>
     {editing ? <div className="grid grid-cols-2 gap-3">{visible.map(renderTile)}</div> : <>
-      <div className="grid grid-cols-2 gap-3">{visible.slice(0, main.length).map(renderTile)}</div>
-      <details className="rounded-2xl border bg-card">
+      <div className="shortcut-grid grid grid-cols-2 gap-3">{visible.slice(0, count).map(renderTile)}</div>
+      {count < visible.length && <details className="rounded-2xl border bg-card">
         <summary className="min-h-12 cursor-pointer px-4 py-3 text-sm font-semibold">{secondaryLabel}</summary>
-        <div className="grid grid-cols-2 gap-3 p-3 pt-0">{visible.slice(main.length).map(renderTile)}</div>
-      </details>
+        <div className="shortcut-grid grid grid-cols-2 gap-3 p-3 pt-0">{visible.slice(count).map(renderTile)}</div>
+      </details>}
     </>}
   </div>
 }

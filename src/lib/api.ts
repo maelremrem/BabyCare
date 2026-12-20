@@ -1,7 +1,7 @@
 import { currentParent } from "@/lib/identity"
 import { dateKey } from "./dates"
 import { cacheTimer, discard, enqueue, offlineProfile, revise, pending, requestId, type Submission } from "./outbox"
-import { preferences } from "./preferences"
+import { preferences, type SharedDisplay } from "./preferences"
 import { getDeviceId } from "./device"
 import type { AccentColor, AppSettings, BabyEvent, BabySex, DailyCare, EventList, EventPayload, EventType, FeedingType, StoolAlert, UpdateStatus, VersionInfo } from "./types"
 import type { LanguagePreference } from "@/lib/i18n"
@@ -81,6 +81,15 @@ async function settingsMutation(path: string, init: RequestInit) {
   const settings = await request<AppSettings>(path, init)
   rememberBaby(settings.active_baby_id, settings.profile_stamp)
   return settings
+}
+
+export interface DisplayRecord {revision:number;data:SharedDisplay|null}
+
+export function displayRequest(id:number,profileStamp:string,owner:number,body?:DisplayRecord){
+  return rawRequest<DisplayRecord>("/api/journal/display",{
+    method:body?"PUT":"GET",headers:{"X-Baby-Id":String(id),"X-Profile-Stamp":profileStamp,"X-Display-Owner":String(owner)},
+    body:JSON.stringify(body)
+  })
 }
 
 export function journal<T>(path: string, method = "GET", data?: unknown) {

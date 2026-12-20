@@ -323,6 +323,39 @@ test("plan a vaccine, review a treatment and reopen a medical reminder", async (
   await expect(given.getByRole("button", { name: "Rouvrir" })).toHaveCount(0)
 })
 
+test("display profiles stay local while shortcuts sync between devices", async ({page,browser})=>{
+  const id=await page.evaluate(()=>localStorage.getItem("babycare-selected-baby")!)
+  const openSettings=async(p:typeof page)=>{
+    await p.getByRole("tab",{name:"Famille"}).click()
+    await p.getByRole("button",{name:"Réglages",exact:true}).click()
+  }
+  await openSettings(page)
+  await page.getByRole("combobox",{name:"Profil d’affichage"}).selectOption("compact")
+  await expect(page.locator("html")).toHaveAttribute("data-display","compact")
+  await page.getByRole("combobox",{name:"Raccourcis visibles"}).selectOption("2")
+  await page.getByRole("button",{name:"Mode nuit · 1 h"}).click()
+  await expect(page.locator("html")).toHaveClass(/night-mode/)
+  await page.getByRole("button",{name:"Retour au planning"}).click()
+  await page.getByLabel("Synchroniser mes préférences").check()
+  await expect(page.getByText("Synchronisé",{exact:true})).toBeVisible()
+  const other=await browser.newContext({baseURL:"http://127.0.0.1:3217",locale:"fr-FR"})
+  try{
+    await other.addCookies(familyCookies)
+    const second=await other.newPage()
+    await second.addInitScript(value=>localStorage.setItem("babycare-selected-baby",value),id)
+    await second.goto("/")
+    await openSettings(second)
+    await second.getByRole("combobox",{name:"Profil d’affichage"}).selectOption("wall")
+    await second.getByLabel("Synchroniser mes préférences").check()
+    await second.getByRole("button",{name:"Utiliser le serveur"}).click()
+    await expect(second.getByRole("combobox",{name:"Raccourcis visibles"})).toHaveValue("2")
+    await expect(second.locator("html")).toHaveAttribute("data-display","wall")
+    await second.reload()
+    await expect(second.locator(".shortcut-grid").first().locator("[data-tile-id]")).toHaveCount(2)
+    await expect(second.locator("html")).toHaveAttribute("data-display","wall")
+  }finally{await other.close()}
+})
+
 test("parent sign-in, interactive chart and notification preferences",async({page,browser},info)=>{
   const parent="Louise-"+info.project.name
   const secret="testing-parent-123"
