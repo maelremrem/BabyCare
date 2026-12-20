@@ -14,6 +14,7 @@ export default defineConfig({
   },
   projects: [
     { name: "phone", use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+    { name: "desktop", use: { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false } },
     { name: "tablet", use: { viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true } }
   ]
 })

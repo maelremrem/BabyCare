@@ -20,6 +20,7 @@ import { BABY_VITAMINS, hasBottleFeeding, hasBreastFeeding, IRRITATION_LOCATIONS
 
 interface ActionGridProps {
   babyId?: number
+  expectedTimer?: number
   nextBreast: "breast_left" | "breast_right"
   feedingType: FeedingType
   bottleDefaultQuantity?: number
@@ -33,7 +34,7 @@ interface ActionGridProps {
 const actionClass = "h-20 min-w-0 whitespace-normal flex-col gap-2 rounded-2xl border-border bg-card text-sm font-semibold tracking-wide shadow-none active:scale-[.97] sm:h-24"
 const activeBreastClass = "border-primary/50 text-primary"
 
-export function ActionGrid({ babyId, canRepeatBottle=false, nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
+export function ActionGrid({ babyId, expectedTimer = 0, canRepeatBottle=false, nextBreast, feedingType, bottleDefaultQuantity = 150, onChanged, onOpenCare, onTimerStartAttempt, onTimerStartFailed }: ActionGridProps) {
   const { locale, t } = useI18n()
   const [prefs, change] = usePreferences(babyId)
   const [ago,setAgo] = useState(0)
@@ -79,7 +80,7 @@ export function ActionGrid({ babyId, canRepeatBottle=false, nextBreast, feedingT
     setFailure(null)
     onTimerStartAttempt?.()
     try {
-      const entry = night ? await api.startEvent(type,{ sleep_kind:"night" }) : await api.startEvent(type)
+      const entry = await api.startEvent(type, night ? { sleep_kind: "night" } : undefined, expectedTimer)
       showSaved(entry,interpolate(t.actions.started, { label }),locale==="fr",onChanged)
       if (!entry.queued) await refreshAfterSave()
     } catch (error) {

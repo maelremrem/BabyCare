@@ -387,10 +387,19 @@ test("parent sign-in, interactive chart and notification preferences",async({pag
   const other=await browser.newContext({locale:"fr-FR",baseURL:"http://127.0.0.1:3217",viewport:page.viewportSize()!})
   try{
     const child=await other.newPage()
+    const activeId=await page.evaluate(()=>localStorage.getItem("babycare-selected-baby")!)
+    await child.addInitScript(id=>localStorage.setItem("babycare-selected-baby",id),activeId)
     await child.goto("/")
     await child.getByLabel(/Identifiant du parent/).fill(parent)
     await child.getByLabel("Mot de passe",{exact:true}).fill(secret)
     await child.getByRole("button",{name:"Se connecter"}).click()
+    const wake = (p:typeof page) => p.getByRole("button",{name:"Réveil", exact:true})
+    await child.getByRole("button",{name:"Nuit",exact:true}).click()
+    await expect(wake(child)).toBeVisible()
+    await wake(page).click()
+    await expect(wake(child)).toHaveCount(0)
+    const entries = await child.request.get("/api/events?type=nap",{headers:{"X-Baby-Id":activeId}})
+    expect((await entries.json()).events).toMatchObject([{caregiver:parent,status:"completed"}])
     await child.getByRole("tab",{name:"Famille"}).click()
     await child.getByRole("button",{name:"Tendances",exact:true}).click()
     await child.getByRole("button",{name:"90 j"}).click()
@@ -412,7 +421,22 @@ test("parent sign-in, interactive chart and notification preferences",async({pag
     page.once("dialog", dialog=>dialog.accept())
     await page.getByRole("button",{name:"Retirer",exact:true}).first().click()
     await expect(page.getByText(parent,{exact:true})).toHaveCount(0)
-    await child.reload()
     await expect(child.getByRole("button",{name:"Se connecter"})).toBeVisible()
   } finally {await other.close()}
+})
+
+test("keyboard navigation, visible labels and touch targets", async ({page}) => {
+  if(page.viewportSize()?.width===375)await page.setViewportSize({width:320,height:568})
+  const tabs=page.getByRole("tablist",{name:"Navigation principale"}).getByRole("tab")
+  await expect(tabs).toHaveCount(5)
+  await tabs.first().focus()
+  for(let i=0;i<5;i++){
+    const tab=tabs.nth(i)
+    await expect(tab).toHaveAttribute("aria-selected","true")
+    expect(await tab.evaluate(el=>el.clientHeight>=42 && el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    await expect(page.getByRole("tabpanel")).toBeVisible()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+    await tab.press("ArrowRight")
+  }
+  await expect(tabs.first()).toHaveAttribute("aria-selected","true")
 })

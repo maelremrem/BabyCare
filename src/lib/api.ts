@@ -96,7 +96,7 @@ export function journal<T>(path: string, method = "GET", data?: unknown) {
   return request<T>("/api/journal/"+path, {method, body: JSON.stringify(data)})
 }
 
-function sendEntry(item: Submission, replay = false) {
+function sendEntry(item: Submission, replay = false, expectedTimer = 0) {
   const { payload, stop } = item
   const headers: Record<string, string> = {
     "X-Baby-Id": String(item.babyId),
@@ -111,11 +111,12 @@ function sendEntry(item: Submission, replay = false) {
   if (stop) {
     path += "/" + stop.id + "/stop"
     body = { notes: payload.notes }
+    headers["If-Unmodified-Since-Event"] = stop.expected
     if (replay) {
-      headers["If-Unmodified-Since-Event"] = stop.expected
       headers["X-Offline-Stop"] = payload.ended_at!
     }
   } else if (item.localTimer) {
+    headers["X-Expected-Timer"] = String(expectedTimer)
     path += "/start"
     body = { type: payload.type, metadata: payload.metadata }
   } else if (payload.type === "daily_care" && payload.metadata?.care_types) {
@@ -130,7 +131,7 @@ function sendEntry(item: Submission, replay = false) {
   return rawRequest<BabyEvent>(path, { method: "POST", body: JSON.stringify(body), headers })
 }
 
-async function addEntry(payload: EventPayload, localTimer = false, stop?: Submission["stop"]) {
+async function addEntry(payload: EventPayload, localTimer = false, stop?: Submission["stop"], expectedTimer = 0) {
   await initializeContext()
   const babyId = selectedBabyId!
   const revision = contextRevision
@@ -148,7 +149,7 @@ async function addEntry(payload: EventPayload, localTimer = false, stop?: Submis
     created
   }
   try {
-    const event = await sendEntry(item)
+    const event = await sendEntry(item, false, expectedTimer)
     if (revision !== contextRevision) throw new DOMException("Profile changed", "AbortError")
     return event
   } catch (error) {
@@ -222,7 +223,7 @@ const serverApi = {
   },
   stoolAlert: () => request<StoolAlert>("/api/alerts/stool"),
   createEvent: (payload: EventPayload) => addEntry(payload),
-  startEvent: (type: EventType, metadata?: BabyEvent["metadata"]) => addEntry({type,metadata},true),
+  startEvent: (type: EventType, metadata?: BabyEvent["metadata"], expectedTimer = 0) => addEntry({type,metadata},true,undefined,expectedTimer),
   stopEvent: (id: number, notes?: string, event?:BabyEvent) => event
     ? addEntry({type:event.type,started_at:event.started_at,ended_at:new Date().toISOString(),notes},false,{id,expected:event.updated_at})
     : request<BabyEvent>(`/api/events/${id}/stop`, {method:"POST",body:JSON.stringify({notes})}),
@@ -280,13 +281,19 @@ export function subscribeToServerChanges(onChange: () => void, onConnection?: (c
   }
   const reconnect = () => { clearDisconnectTimer(); onConnection?.(true); onChange() }
   const disconnected = () => {
-    clearDisconnectTimer()
+    if (disconnectTimer !== null) return
     disconnectTimer = window.setTimeout(() => {
       disconnectTimer = null
       onConnection?.(false)
     }, 4_000)
   }
   const visible = () => { if (document.visibilityState === "visible") onChange() }
+  const expired = () => {
+    clearDisconnectTimer()
+    stream.close()
+    window.dispatchEvent(new Event("babycare-auth-required"))
+  }
+  stream.addEventListener("session-ended", expired)
   stream.addEventListener("connected", reconnect)
   stream.addEventListener("change", onChange)
   stream.addEventListener("error", disconnected)
@@ -294,6 +301,10 @@ export function subscribeToServerChanges(onChange: () => void, onConnection?: (c
   document.addEventListener("visibilitychange", visible)
   return () => {
     clearDisconnectTimer()
+    stream.removeEventListener("session-ended", expired)
+    stream.removeEventListener("connected", reconnect)
+    stream.removeEventListener("change", onChange)
+    stream.removeEventListener("error", disconnected)
     stream.close()
     window.removeEventListener("online", reconnect)
     document.removeEventListener("visibilitychange", visible)

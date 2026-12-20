@@ -6,16 +6,20 @@ import AppIntents
 
 @MainActor
 enum TimerDisplay {
-    static func sync(_ data: Summary) async {
-        let running = data.timer
+    static func sync(_ data: Summary?) async {
+        let running = data.flatMap { LiveTimer($0) }
         let activities = Activity<TimerAttributes>.activities
-        for item in activities where item.attributes.eventID != running?.id {
+        let current = activities.first {
+            running?.matches(baby: $0.attributes.babyID, event: $0.attributes.eventID) == true
+        }
+        for item in activities where item.id != current?.id {
             await item.end(nil, dismissalPolicy: .immediate)
         }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["timer"])
         WidgetCenter.shared.reloadAllTimelines()
-        guard let timer = running, let start = timer.start else { return }
+        guard let timer = running else { return }
+        let start = timer.start
         let delay = UserDefaults.standard.integer(forKey: "minutes")
         let remaining = start.addingTimeInterval(Double(delay * 60)).timeIntervalSinceNow
         if delay > 0, remaining > 1 {
@@ -29,10 +33,10 @@ enum TimerDisplay {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = TimerAttributes.ContentState(label: timer.label, start: start)
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600))
-        if let item = activities.first(where: { $0.attributes.eventID == timer.id }) {
+        if let item = current {
             await item.update(content)
         } else {
-            _ = try? Activity<TimerAttributes>.request(attributes: TimerAttributes(eventID: timer.id),
+            _ = try? Activity<TimerAttributes>.request(attributes: TimerAttributes(babyID: timer.babyID, eventID: timer.eventID),
                                                        content: content, pushType: nil)
         }
     }
@@ -97,6 +101,10 @@ struct Dashboard: View {
             data = value
             error = ""
             await TimerDisplay.sync(value)
+        } catch let failure as URLError where failure.code == .userAuthenticationRequired && !save {
+            data = nil
+            await TimerDisplay.sync(nil)
+            error = "Clé invalide ou révoquée. Enregistrez une nouvelle clé."
         } catch {
             self.error = "Vérifiez la connexion, la clé et le chrono sur BabyCare."
         }

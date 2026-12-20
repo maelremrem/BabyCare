@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "BabyCare integrations",
-    "version": "0.9.0"
+    "version": "1.0.0"
   },
   "security": [
     {
@@ -93,6 +93,7 @@
               "type": {
                 "type": "string"
               },
+              "sleep_kind": { "type": "string", "enum": ["nap", "night"] },
               "started_at": {
                 "type": "string",
                 "format": "date-time"

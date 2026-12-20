@@ -42,6 +42,16 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
   const notifications = express.Router()
   installNotifications(app, db, notifications)
   registerIntegrations(app, db, broadcastChange)
+  function checkStream(stream) {
+    if (!auth?.enabled() || auth.session(stream.req)) return true
+    changeStreams.delete(stream)
+    stream.end("event: session-ended\ndata: {}\n\n")
+    return false
+  }
+  app.use("/api/auth", (req, res, next) => {
+    if (req.method !== "GET") res.on("finish", () => changeStreams.forEach(checkStream))
+    next()
+  })
   if (auth) installAuth(app, auth, db)
   app.use("/api", attachCaregiver)
   app.use("/api", (request, response, next) => {
@@ -63,7 +73,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
 
   function broadcastChange() {
     const message = `event: change\ndata: ${JSON.stringify({ changed_at: nowIso() })}\n\n`
-    changeStreams.forEach((stream) => stream.write(message))
+    changeStreams.forEach((stream) => { if (checkStream(stream)) stream.write(message) })
   }
 
   app.get("/api/changes", (request, response) => {
@@ -76,7 +86,7 @@ export function createApp({ db = createDatabase(), updateService = createUpdateS
     response.write("event: connected\ndata: {}\n\n")
     changeStreams.add(response)
     const heartbeat = setInterval(() => {
-      if (auth && !auth.session(request)) return response.end()
+      if (!checkStream(response)) return
       response.write(": heartbeat\n\n")
     }, 25_000)
     heartbeat.unref()

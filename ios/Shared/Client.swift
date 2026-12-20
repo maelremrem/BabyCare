@@ -2,39 +2,12 @@ import Foundation
 import Security
 import ActivityKit
 
-struct Summary: Decodable {
-    struct Timer: Decodable {
-        let id: Int
-        let type: String
-        let started_at: String
-
-        var start: Date? {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            return formatter.date(from: started_at) ?? ISO8601DateFormatter().date(from: started_at)
-        }
-
-        var label: String {
-            switch type {
-            case "nap": return "Sommeil"
-            case "breast_left": return "Tétée gauche"
-            default: return "Tétée droite"
-            }
-        }
-    }
-    let daily_milk: Double
-    let daily_diapers: Int
-    let sleep_today: Int
-    let sleeping: Bool
-    let can_control: Bool
-    let timer: Timer?
-}
-
 struct TimerAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         let label: String
         let start: Date
     }
+    let babyID: Int?
     let eventID: Int
 }
 
@@ -98,7 +71,9 @@ struct Connection: Codable {
         let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401 { throw URLError(.userAuthenticationRequired) }
+        guard status == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(Summary.self, from: data)
     }
 }

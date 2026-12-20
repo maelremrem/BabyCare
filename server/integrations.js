@@ -43,7 +43,10 @@ export function overview(db, id, now = new Date()) {
     milk_stock: inventory(rows, "milk", now),
     diaper_stock: inventory(rows, "diapers", now),
     next_bottle: nextBottle(rows, now),
-    timer: timer ? { id: timer.id, type: timer.type, started_at: timer.started_at } : null
+    timer: timer ? {
+      id: timer.id, type: timer.type, started_at: timer.started_at,
+      ...(timer.type === "nap" ? { sleep_kind: timer.metadata?.sleep_kind === "night" ? "night" : "nap" } : {})
+    } : null
   }
 }
 
