@@ -136,7 +136,7 @@ describe("HistoryPage", () => {
     render(<HistoryPage refreshKey={0} onEdit={vi.fn()} />)
 
     const temperature = await screen.findByTestId("temperature-statistics")
-    expect(within(temperature).getByText("37,1 °C")).toBeInTheDocument()
+    expect(await within(temperature).findByText("37,1 °C")).toBeInTheDocument()
     expect(within(temperature).getByText("36,8 °C")).toBeInTheDocument()
     expect(within(temperature).getByText("37,4 °C")).toBeInTheDocument()
 
@@ -165,7 +165,7 @@ describe("HistoryPage", () => {
     render(<HistoryPage refreshKey={0} feedingType="bottle" onEdit={vi.fn()} />)
 
     const feeding = await screen.findByTestId("feeding-statistics")
-    expect(within(feeding).getByText("3 h 00 min")).toBeInTheDocument()
+    expect(await within(feeding).findByText("3 h 00 min")).toBeInTheDocument()
     expect(within(feeding).getByText("120 ml")).toBeInTheDocument()
     expect(within(feeding).getByText("Temps moyen entre deux biberons")).toBeInTheDocument()
   })
