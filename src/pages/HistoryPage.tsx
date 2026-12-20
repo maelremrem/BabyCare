@@ -1,3 +1,4 @@
+import { DailySummary } from "@/components/DailySummary"
 import { HistoryPresets } from "@/components/HistoryPresets"
 import { currentParent } from "@/lib/identity"
 import { fetchAllEvents } from "@/lib/eventPages"
@@ -336,6 +337,10 @@ export function HistoryPage({ babyId, refreshKey, feedingType = "breast", onEdit
         <p className="mt-2 text-sm text-muted-foreground">{t.history.milkVolumeHint}</p>
         {statisticsError ? <div role="alert" className="mt-3 text-sm"><p>{statisticsError}</p><Button className="mt-2 min-h-11" variant="outline" onClick={() => setStatisticsRetry((value) => value + 1)}>{t.ux.retry}</Button></div> : null}
       </section>
+
+      {!rangeError && !statisticsError && !statisticsLoading && (
+        <DailySummary events={statisticsEvents} filtered={selectedTypes.length > 0 || caregiver !== "all" || Boolean(search.trim())} />
+      )}
 
       <section aria-label={t.history.chartTitle} className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
